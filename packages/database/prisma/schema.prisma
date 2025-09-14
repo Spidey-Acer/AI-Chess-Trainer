@@ -1,0 +1,1037 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// AUTHENTICATION & USER MANAGEMENT
+// ============================================================================
+
+model User {
+  id                String    @id @default(cuid())
+  clerkId           String    @unique
+  email             String    @unique
+  firstName         String?
+  lastName          String?
+  username          String?   @unique
+  imageUrl          String?
+  rating            Int       @default(1200)
+  country           String?
+  dateOfBirth       DateTime?
+  timezone          String    @default("UTC")
+  language          String    @default("en")
+
+  // Subscription & Billing
+  subscriptionTier  SubscriptionTier @default(FREE)
+  subscriptionId    String?
+  customerId        String?   @unique
+  currentPeriodEnd  DateTime?
+
+  // Activity tracking
+  lastActiveAt      DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relationships
+  organizations     OrganizationMember[]
+  ownedOrganizations Organization[] @relation("OrganizationOwner")
+  games             Game[]
+  gameAnalyses      GameAnalysis[]
+  trainingSessions  TrainingSession[]
+  puzzleSessions    PuzzleSession[]
+  achievements      UserAchievement[]
+  learningPaths     UserLearningPath[]
+  preferences       UserPreferences?
+  statistics        UserStatistics?
+  whitePairings     TournamentPairing[] @relation("WhitePairings")
+  blackPairings     TournamentPairing[] @relation("BlackPairings")
+  tournamentParticipations TournamentParticipant[]
+  puzzleAttempts    PuzzleAttempt[]
+  lessonProgress    LessonProgress[]
+  assignmentSubmissions AssignmentSubmission[]
+
+  // Performance indexes
+  @@index([rating])
+  @@index([subscriptionTier])
+  @@index([createdAt])
+  @@index([lastActiveAt])
+  @@index([isActive])
+  @@index([email])
+  @@index([rating, subscriptionTier])
+  @@map("users")
+}
+
+model UserPreferences {
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Chess preferences
+  boardTheme        String  @default("classic")
+  pieceSet          String  @default("standard")
+  animationSpeed    Int     @default(3)
+  soundEnabled      Boolean @default(true)
+  highlightMoves    Boolean @default(true)
+  showCoordinates   Boolean @default(true)
+
+  // AI Coach preferences
+  coachingLevel     CoachingLevel @default(INTERMEDIATE)
+  explanationStyle  String  @default("encouraging")
+  voiceEnabled      Boolean @default(false)
+  autoAnalysis      Boolean @default(true)
+
+  // Notification preferences
+  emailNotifications    Boolean @default(true)
+  pushNotifications     Boolean @default(true)
+  trainingReminders     Boolean @default(true)
+  achievementAlerts     Boolean @default(true)
+
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("user_preferences")
+}
+
+model UserStatistics {
+  id                String  @id @default(cuid())
+  userId            String  @unique
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Game statistics
+  totalGames        Int     @default(0)
+  wins              Int     @default(0)
+  losses            Int     @default(0)
+  draws             Int     @default(0)
+
+  // Rating statistics
+  peakRating        Int     @default(1200)
+  averageAccuracy   Float   @default(0)
+
+  // Training statistics
+  puzzlesSolved     Int     @default(0)
+  studyHours        Float   @default(0)
+  streakDays        Int     @default(0)
+  longestStreak     Int     @default(0)
+
+  // Performance tracking
+  blunderRate       Float   @default(0)
+  mistakeRate       Float   @default(0)
+  inaccuracyRate    Float   @default(0)
+
+  lastCalculated    DateTime @default(now())
+
+  @@map("user_statistics")
+}
+
+enum SubscriptionTier {
+  FREE
+  PREMIUM
+  PRO
+  ENTERPRISE
+}
+
+enum CoachingLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+// ============================================================================
+// ORGANIZATION & MULTI-TENANCY
+// ============================================================================
+
+model Organization {
+  id                String    @id @default(cuid())
+  name              String
+  slug              String    @unique
+  description       String?
+  logoUrl           String?
+  website           String?
+
+  // Organization type
+  type              OrganizationType @default(SCHOOL)
+
+  // Billing & subscription
+  subscriptionTier  SubscriptionTier @default(FREE)
+  subscriptionId    String?
+  maxMembers        Int       @default(50)
+
+  // Owner
+  ownerId           String
+  owner             User      @relation("OrganizationOwner", fields: [ownerId], references: [id])
+
+  // Settings
+  settings          Json      @default("{}")
+
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  // Relationships
+  members           OrganizationMember[]
+  classes           Class[]
+  tournaments       Tournament[]
+  curricula         Curriculum[]
+  invitations       OrganizationInvitation[]
+
+  // Performance indexes
+  @@index([type])
+  @@index([subscriptionTier])
+  @@index([ownerId])
+  @@index([createdAt])
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id            String            @id @default(cuid())
+  userId        String
+  organizationId String
+  role          OrganizationRole  @default(STUDENT)
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  joinedAt      DateTime          @default(now())
+
+  // Relationships
+  classMembers  ClassMember[]
+
+  @@unique([userId, organizationId])
+  @@map("organization_members")
+}
+
+model OrganizationInvitation {
+  id              String           @id @default(cuid())
+  email           String
+  organizationId  String
+  role            OrganizationRole @default(STUDENT)
+  token           String           @unique
+  expiresAt       DateTime
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt       DateTime         @default(now())
+
+  @@unique([email, organizationId])
+  @@map("organization_invitations")
+}
+
+enum OrganizationType {
+  SCHOOL
+  CLUB
+  ACADEMY
+  ENTERPRISE
+}
+
+enum OrganizationRole {
+  STUDENT
+  TEACHER
+  ADMIN
+  SUPER_ADMIN
+}
+
+// ============================================================================
+// CLASS MANAGEMENT & EDUCATION
+// ============================================================================
+
+model Class {
+  id              String        @id @default(cuid())
+  name            String
+  description     String?
+  organizationId  String
+  teacherId       String
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Class settings
+  gradeLevel      String?
+  subject         String        @default("Chess")
+  maxStudents     Int           @default(30)
+
+  // Schedule
+  schedule        Json?         // Flexible schedule data
+  timezone        String        @default("UTC")
+
+  // Status
+  isActive        Boolean       @default(true)
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relationships
+  members         ClassMember[]
+  assignments     Assignment[]
+  lessons         Lesson[]
+
+  @@map("classes")
+}
+
+model ClassMember {
+  id                    String              @id @default(cuid())
+  classId               String
+  organizationMemberId  String
+
+  class                 Class               @relation(fields: [classId], references: [id], onDelete: Cascade)
+  organizationMember    OrganizationMember  @relation(fields: [organizationMemberId], references: [id], onDelete: Cascade)
+
+  joinedAt              DateTime            @default(now())
+
+  @@unique([classId, organizationMemberId])
+  @@map("class_members")
+}
+
+model Assignment {
+  id            String            @id @default(cuid())
+  title         String
+  description   String?
+  classId       String
+
+  class         Class             @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  // Assignment details
+  type          AssignmentType
+  content       Json              // Flexible content structure
+
+  // Scheduling
+  assignedAt    DateTime          @default(now())
+  dueAt         DateTime?
+
+  // Settings
+  maxAttempts   Int?
+  timeLimit     Int?              // in minutes
+
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  // Relationships
+  submissions   AssignmentSubmission[]
+
+  @@map("assignments")
+}
+
+model AssignmentSubmission {
+  id            String      @id @default(cuid())
+  assignmentId  String
+  userId        String
+
+  assignment    Assignment  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Submission data
+  answers       Json
+  score         Float?
+  maxScore      Float?
+  timeSpent     Int?        // in seconds
+  attempt       Int         @default(1)
+
+  // Status
+  status        SubmissionStatus @default(IN_PROGRESS)
+
+  submittedAt   DateTime?
+  gradedAt      DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@unique([assignmentId, userId, attempt])
+  @@map("assignment_submissions")
+}
+
+enum AssignmentType {
+  PUZZLE_SET
+  GAME_ANALYSIS
+  OPENING_STUDY
+  ENDGAME_PRACTICE
+  TACTICAL_TRAINING
+  CUSTOM
+}
+
+enum SubmissionStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+  RETURNED
+}
+
+// ============================================================================
+// CURRICULUM & LEARNING PATHS
+// ============================================================================
+
+model Curriculum {
+  id              String        @id @default(cuid())
+  title           String
+  description     String?
+  organizationId  String
+
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Curriculum metadata
+  gradeLevel      String?
+  difficulty      DifficultyLevel @default(BEGINNER)
+  estimatedHours  Int?
+
+  // Ordering and structure
+  order           Int           @default(0)
+  isPublished     Boolean       @default(false)
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relationships
+  lessons         Lesson[]
+  learningPaths   UserLearningPath[]
+
+  @@map("curricula")
+}
+
+model Lesson {
+  id              String          @id @default(cuid())
+  title           String
+  description     String?
+  curriculumId    String?
+  classId         String?
+
+  curriculum      Curriculum?     @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  class           Class?          @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  // Lesson content
+  content         Json            // Rich content structure
+  objectives      String[]        // Learning objectives
+
+  // Metadata
+  difficulty      DifficultyLevel @default(BEGINNER)
+  estimatedTime   Int?            // in minutes
+  order           Int             @default(0)
+
+  // Status
+  isPublished     Boolean         @default(false)
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  // Relationships
+  progress        LessonProgress[]
+
+  @@map("lessons")
+}
+
+model LessonProgress {
+  id            String          @id @default(cuid())
+  userId        String
+  lessonId      String
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson        Lesson          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  // Progress tracking
+  status        ProgressStatus  @default(NOT_STARTED)
+  progress      Float           @default(0) // 0-100 percentage
+  timeSpent     Int             @default(0) // in seconds
+
+  // Timestamps
+  startedAt     DateTime?
+  completedAt   DateTime?
+  lastAccessedAt DateTime       @default(now())
+
+  @@unique([userId, lessonId])
+  @@map("lesson_progress")
+}
+
+model UserLearningPath {
+  id              String        @id @default(cuid())
+  userId          String
+  curriculumId    String
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  curriculum      Curriculum    @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+
+  // Progress tracking
+  status          ProgressStatus @default(NOT_STARTED)
+  progress        Float         @default(0)
+  currentLessonId String?
+
+  enrolledAt      DateTime      @default(now())
+  startedAt       DateTime?
+  completedAt     DateTime?
+
+  @@unique([userId, curriculumId])
+  @@map("user_learning_paths")
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+  MASTER
+}
+
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  PAUSED
+}
+
+// ============================================================================
+// CHESS GAMES & ANALYSIS
+// ============================================================================
+
+model Game {
+  id              String        @id @default(cuid())
+
+  // Game metadata
+  white           String?       // Player name or user ID
+  black           String?       // Player name or user ID
+  whiteUserId     String?
+  blackUserId     String?
+
+  whiteUser       User?         @relation(fields: [whiteUserId], references: [id])
+  blackUser       User?         @relation(fields: [blackUserId], references: [id])
+
+  // Game details
+  pgn             String        @db.Text
+  fen             String?
+  result          GameResult
+  termination     GameTermination?
+
+  // Ratings and time control
+  whiteRating     Int?
+  blackRating     Int?
+  timeControl     String?
+
+  // Game context
+  event           String?
+  site            String?
+  round           String?
+  date            DateTime?
+
+  // Platform/source
+  platform        String?       // lichess, chess.com, etc.
+  externalId      String?       // External game ID
+
+  // Classification
+  opening         String?
+  openingEco      String?       // ECO code
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relationships
+  analyses        GameAnalysis[]
+  puzzles         Puzzle[]      @relation("GamePuzzles")
+
+  @@index([whiteUserId, date])
+  @@index([blackUserId, date])
+  @@index([opening])
+  @@index([result])
+  @@map("games")
+}
+
+model GameAnalysis {
+  id                String        @id @default(cuid())
+  gameId            String
+  userId            String
+
+  game              Game          @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Analysis results
+  engineDepth       Int           @default(15)
+  engineTime        Int           @default(1000) // milliseconds
+
+  // Overall metrics
+  whiteAccuracy     Float?
+  blackAccuracy     Float?
+
+  // Move classifications
+  brilliantMoves    Int           @default(0)
+  greatMoves        Int           @default(0)
+  bestMoves         Int           @default(0)
+  excellentMoves    Int           @default(0)
+  goodMoves         Int           @default(0)
+  inaccuracies      Int           @default(0)
+  mistakes          Int           @default(0)
+  blunders          Int           @default(0)
+
+  // Detailed analysis data
+  evaluation        Json          // Move-by-move evaluation
+  annotations       Json?         // AI-generated annotations
+
+  // Analysis metadata
+  analysisType      AnalysisType  @default(ENGINE)
+  status            AnalysisStatus @default(COMPLETED)
+
+  createdAt         DateTime      @default(now())
+
+  @@unique([gameId, userId])
+  @@index([userId, createdAt])
+  @@map("game_analyses")
+}
+
+enum GameResult {
+  WHITE_WINS
+  BLACK_WINS
+  DRAW
+  ONGOING
+  ABANDONED
+}
+
+enum GameTermination {
+  CHECKMATE
+  RESIGNATION
+  TIME_OUT
+  STALEMATE
+  REPETITION
+  FIFTY_MOVE_RULE
+  INSUFFICIENT_MATERIAL
+  AGREEMENT
+  ABANDONED
+}
+
+enum AnalysisType {
+  ENGINE
+  AI_COACH
+  HYBRID
+}
+
+enum AnalysisStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+}
+
+// ============================================================================
+// PUZZLE SYSTEM & TRAINING
+// ============================================================================
+
+model Puzzle {
+  id              String        @id @default(cuid())
+
+  // Puzzle content
+  fen             String        // Starting position
+  moves           String[]      // Solution moves
+  description     String?
+
+  // Metadata
+  theme           PuzzleTheme
+  difficulty      Int           @default(1200) // Rating-based difficulty
+  popularity      Float         @default(0)
+
+  // Source information
+  gameId          String?
+  game            Game?         @relation("GamePuzzles", fields: [gameId], references: [id])
+  source          String?       // lichess, chesstempo, etc.
+  externalId      String?
+
+  // Quality metrics
+  rating          Int?
+  ratingDeviation Int?
+  playCount       Int           @default(0)
+  successRate     Float         @default(0)
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relationships
+  sessions        PuzzleSession[]
+  attempts        PuzzleAttempt[]
+  tags            PuzzleTag[]
+
+  @@index([theme, difficulty])
+  @@index([rating])
+  @@index([popularity])
+  @@map("puzzles")
+}
+
+model PuzzleSession {
+  id              String            @id @default(cuid())
+  userId          String
+
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Session configuration
+  theme           PuzzleTheme?
+  minRating       Int?
+  maxRating       Int?
+  count           Int               @default(10)
+
+  // Session progress
+  currentPuzzle   Int               @default(0)
+  completed       Int               @default(0)
+  correct         Int               @default(0)
+
+  // Performance metrics
+  averageTime     Float?            // Average time per puzzle
+  accuracy        Float?            // Success rate
+  rating          Int?              // Session rating
+
+  // Status
+  status          SessionStatus     @default(IN_PROGRESS)
+
+  startedAt       DateTime          @default(now())
+  completedAt     DateTime?
+
+  // Relationships
+  attempts        PuzzleAttempt[]
+
+  @@index([userId, startedAt])
+  @@map("puzzle_sessions")
+}
+
+model PuzzleAttempt {
+  id              String          @id @default(cuid())
+  userId          String
+  puzzleId        String
+  sessionId       String?
+
+  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  puzzle          Puzzle          @relation(fields: [puzzleId], references: [id], onDelete: Cascade)
+  session         PuzzleSession?  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  // Attempt data
+  userMoves       String[]        // Moves played by user
+  timeSpent       Int             // Time in milliseconds
+  hintsUsed       Int             @default(0)
+
+  // Result
+  solved          Boolean         @default(false)
+  rating          Int?            // Rating after this attempt
+  ratingChange    Int?            // Change in rating
+
+  createdAt       DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([puzzleId, solved])
+  @@map("puzzle_attempts")
+}
+
+model PuzzleTag {
+  id          String    @id @default(cuid())
+  puzzleId    String
+  tag         String
+
+  puzzle      Puzzle    @relation(fields: [puzzleId], references: [id], onDelete: Cascade)
+
+  @@unique([puzzleId, tag])
+  @@map("puzzle_tags")
+}
+
+enum PuzzleTheme {
+  // Tactical themes
+  FORK
+  PIN
+  SKEWER
+  DEFLECTION
+  DECOY
+  DISCOVERED_ATTACK
+  DOUBLE_ATTACK
+  REMOVAL_OF_DEFENDER
+  INTERFERENCE
+  CLEARANCE
+
+  // Mating patterns
+  MATE_IN_ONE
+  MATE_IN_TWO
+  MATE_IN_THREE
+  BACK_RANK_MATE
+  SMOTHERED_MATE
+
+  // Endgames
+  KING_AND_PAWN
+  ROOK_ENDGAME
+  QUEEN_ENDGAME
+  BISHOP_ENDGAME
+  KNIGHT_ENDGAME
+
+  // Opening themes
+  OPENING_TRAP
+  OPENING_PRINCIPLE
+
+  // Mixed
+  ADVANTAGE
+  EQUALITY
+  DEFENSIVE
+  SACRIFICE
+}
+
+enum SessionStatus {
+  IN_PROGRESS
+  COMPLETED
+  PAUSED
+  ABANDONED
+}
+
+// ============================================================================
+// TRAINING & SPACED REPETITION
+// ============================================================================
+
+model TrainingSession {
+  id              String            @id @default(cuid())
+  userId          String
+
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Session configuration
+  type            TrainingType
+  focus           String[]          // Areas of focus
+  targetTime      Int?              // Target duration in minutes
+
+  // Progress
+  actualTime      Int               @default(0) // Actual time spent
+  exercisesCount  Int               @default(0)
+  correctCount    Int               @default(0)
+
+  // Performance
+  accuracy        Float?
+  improvement     Float?
+
+  // Spaced repetition data
+  interval        Int?              // Days until next review
+  easeFactor      Float             @default(2.5)
+  repetition      Int               @default(0)
+
+  startedAt       DateTime          @default(now())
+  completedAt     DateTime?
+  nextReviewAt    DateTime?
+
+  @@index([userId, nextReviewAt])
+  @@index([userId, type])
+  @@map("training_sessions")
+}
+
+enum TrainingType {
+  TACTICS
+  ENDGAMES
+  OPENINGS
+  CALCULATION
+  VISUALIZATION
+  PATTERN_RECOGNITION
+  TIME_MANAGEMENT
+  MIXED
+}
+
+// ============================================================================
+// TOURNAMENTS & COMPETITIONS
+// ============================================================================
+
+model Tournament {
+  id              String            @id @default(cuid())
+  name            String
+  description     String?
+  organizationId  String?
+
+  organization    Organization?     @relation(fields: [organizationId], references: [id])
+
+  // Tournament settings
+  type            TournamentType
+  format          TournamentFormat  @default(SWISS)
+  timeControl     String
+  rounds          Int?
+  maxPlayers      Int?
+
+  // Scheduling
+  registrationStart   DateTime
+  registrationEnd     DateTime
+  startDate          DateTime
+  endDate            DateTime?
+
+  // Status
+  status          TournamentStatus  @default(PLANNED)
+  isPublic        Boolean           @default(true)
+
+  // Entry requirements
+  minRating       Int?
+  maxRating       Int?
+  entryFee        Float?
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  // Relationships
+  participants    TournamentParticipant[]
+  rounds_data     TournamentRound[]
+
+  @@map("tournaments")
+}
+
+model TournamentParticipant {
+  id              String        @id @default(cuid())
+  tournamentId    String
+  userId          String
+
+  tournament      Tournament    @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Registration
+  registeredAt    DateTime      @default(now())
+  confirmed       Boolean       @default(false)
+
+  // Tournament results
+  score           Float         @default(0)
+  rank            Int?
+
+  @@unique([tournamentId, userId])
+  @@map("tournament_participants")
+}
+
+model TournamentRound {
+  id              String          @id @default(cuid())
+  tournamentId    String
+  roundNumber     Int
+
+  tournament      Tournament      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+
+  // Round settings
+  startTime       DateTime
+  endTime         DateTime?
+
+  // Relationships
+  pairings        TournamentPairing[]
+
+  @@unique([tournamentId, roundNumber])
+  @@map("tournament_rounds")
+}
+
+model TournamentPairing {
+  id              String          @id @default(cuid())
+  roundId         String
+  whiteUserId     String
+  blackUserId     String
+
+  round           TournamentRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  whiteUser       User            @relation("WhitePairings", fields: [whiteUserId], references: [id])
+  blackUser       User            @relation("BlackPairings", fields: [blackUserId], references: [id])
+
+  // Game result
+  result          GameResult?
+  gameId          String?         // Link to actual game if played
+
+  @@map("tournament_pairings")
+}
+
+enum TournamentType {
+  RATED
+  UNRATED
+  PRACTICE
+  QUALIFIER
+}
+
+enum TournamentFormat {
+  SWISS
+  ROUND_ROBIN
+  KNOCKOUT
+  ARENA
+}
+
+enum TournamentStatus {
+  PLANNED
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+// ============================================================================
+// ACHIEVEMENTS & GAMIFICATION
+// ============================================================================
+
+model Achievement {
+  id              String            @id @default(cuid())
+  name            String            @unique
+  description     String
+  category        AchievementCategory
+
+  // Requirements
+  requirement     Json              // Flexible requirement structure
+  points          Int               @default(0)
+
+  // Display
+  icon            String?
+  badgeUrl        String?
+  rarity          AchievementRarity @default(COMMON)
+
+  isActive        Boolean           @default(true)
+
+  createdAt       DateTime          @default(now())
+
+  // Relationships
+  userAchievements UserAchievement[]
+
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id              String        @id @default(cuid())
+  userId          String
+  achievementId   String
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement     Achievement   @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  // Progress
+  progress        Float         @default(0)  // 0-100 percentage
+  completed       Boolean       @default(false)
+
+  earnedAt        DateTime?
+  createdAt       DateTime      @default(now())
+
+  @@unique([userId, achievementId])
+  @@map("user_achievements")
+}
+
+enum AchievementCategory {
+  GAMES
+  PUZZLES
+  TRAINING
+  LEARNING
+  SOCIAL
+  TOURNAMENT
+  STREAK
+  RATING
+  SPECIAL
+}
+
+enum AchievementRarity {
+  COMMON
+  UNCOMMON
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+// ============================================================================
+// SYSTEM & ANALYTICS
+// ============================================================================
+
+model SystemMetrics {
+  id              String    @id @default(cuid())
+
+  // Performance metrics
+  activeUsers     Int
+  totalGames      Int
+  puzzlesSolved   Int
+
+  // System health
+  avgResponseTime Float
+  errorRate       Float
+  uptime          Float
+
+  // Business metrics
+  newSignups      Int
+  conversions     Int
+  churnRate       Float
+
+  date            DateTime  @db.Date
+  createdAt       DateTime  @default(now())
+
+  @@unique([date])
+  @@map("system_metrics")
+}

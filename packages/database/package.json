@@ -8,8 +8,11 @@
   "scripts": {
     "db:push": "prisma db push",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "tsx seed.ts",
+    "db:seed": "tsx scripts/seed.ts",
     "db:studio": "prisma studio",
+    "db:reset": "tsx scripts/migrate.ts reset",
+    "db:check": "tsx scripts/migrate.ts check",
+    "db:backup": "tsx scripts/backup.ts",
     "lint": "eslint . --max-warnings 0",
     "type-check": "tsc --noEmit",
     "generate": "prisma generate"
