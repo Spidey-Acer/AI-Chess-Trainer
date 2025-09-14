@@ -1,0 +1,25 @@
+{
+  "name": "@chessmind/chess-engine",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./index.ts",
+  "types": "./index.ts",
+  "license": "MIT",
+  "scripts": {
+    "lint": "eslint . --max-warnings 0",
+    "type-check": "tsc --noEmit",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "chess.js": "^1.0.0-beta.6",
+    "stockfish": "^16.0.0",
+    "stockfish.wasm": "^0.10.0"
+  },
+  "devDependencies": {
+    "@chessmind/eslint-config": "workspace:*",
+    "@chessmind/typescript-config": "workspace:*",
+    "eslint": "^8.53.0",
+    "typescript": "^5.2.2",
+    "vitest": "^0.34.6"
+  }
+}
