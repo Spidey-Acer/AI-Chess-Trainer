@@ -1,3 +1,7 @@
-// UI Components will be exported from here
+// UI Components
 export * from "./src/components/button";
-// More components will be added as we build them
+export * from "./src/components/chess-board";
+export * from "./src/components/position-evaluation";
+
+// Utilities
+export * from "./src/lib/utils";
