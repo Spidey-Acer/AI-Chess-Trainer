@@ -15,117 +15,117 @@ datasource db {
 // ============================================================================
 
 model User {
-  id                String    @id @default(cuid())
-  clerkId           String    @unique
-  email             String    @unique
-  firstName         String?
-  lastName          String?
-  username          String?   @unique
-  imageUrl          String?
-  rating            Int       @default(1200)
-  country           String?
-  dateOfBirth       DateTime?
-  timezone          String    @default("UTC")
-  language          String    @default("en")
+  id          String    @id @default(cuid())
+  clerkId     String    @unique
+  email       String    @unique
+  firstName   String?
+  lastName    String?
+  username    String?   @unique
+  imageUrl    String?
+  rating      Int       @default(1200)
+  country     String?
+  dateOfBirth DateTime?
+  timezone    String    @default("UTC")
+  language    String    @default("en")
 
   // Subscription & Billing
-  subscriptionTier  SubscriptionTier @default(FREE)
-  subscriptionId    String?
-  customerId        String?   @unique
-  currentPeriodEnd  DateTime?
+  subscriptionTier SubscriptionTier @default(FREE)
+  subscriptionId   String?
+  customerId       String?          @unique
+  currentPeriodEnd DateTime?
 
   // Activity tracking
-  lastActiveAt      DateTime  @default(now())
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  lastActiveAt DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   // Relationships
-  organizations     OrganizationMember[]
-  ownedOrganizations Organization[] @relation("OrganizationOwner")
-  games             Game[]
-  gameAnalyses      GameAnalysis[]
-  trainingSessions  TrainingSession[]
-  puzzleSessions    PuzzleSession[]
-  achievements      UserAchievement[]
-  learningPaths     UserLearningPath[]
-  preferences       UserPreferences?
-  statistics        UserStatistics?
-  whitePairings     TournamentPairing[] @relation("WhitePairings")
-  blackPairings     TournamentPairing[] @relation("BlackPairings")
+  organizations            OrganizationMember[]
+  ownedOrganizations       Organization[]          @relation("OrganizationOwner")
+  whiteGames               Game[]                  @relation("WhitePlayerGames")
+  blackGames               Game[]                  @relation("BlackPlayerGames")
+  gameAnalyses             GameAnalysis[]
+  trainingSessions         TrainingSession[]
+  puzzleSessions           PuzzleSession[]
+  achievements             UserAchievement[]
+  learningPaths            UserLearningPath[]
+  preferences              UserPreferences?
+  statistics               UserStatistics?
+  whitePairings            TournamentPairing[]     @relation("WhitePairings")
+  blackPairings            TournamentPairing[]     @relation("BlackPairings")
   tournamentParticipations TournamentParticipant[]
-  puzzleAttempts    PuzzleAttempt[]
-  lessonProgress    LessonProgress[]
-  assignmentSubmissions AssignmentSubmission[]
+  puzzleAttempts           PuzzleAttempt[]
+  lessonProgress           LessonProgress[]
+  assignmentSubmissions    AssignmentSubmission[]
 
   // Performance indexes
   @@index([rating])
   @@index([subscriptionTier])
   @@index([createdAt])
   @@index([lastActiveAt])
-  @@index([isActive])
   @@index([email])
   @@index([rating, subscriptionTier])
   @@map("users")
 }
 
 model UserPreferences {
-  id                String  @id @default(cuid())
-  userId            String  @unique
-  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Chess preferences
-  boardTheme        String  @default("classic")
-  pieceSet          String  @default("standard")
-  animationSpeed    Int     @default(3)
-  soundEnabled      Boolean @default(true)
-  highlightMoves    Boolean @default(true)
-  showCoordinates   Boolean @default(true)
+  boardTheme      String  @default("classic")
+  pieceSet        String  @default("standard")
+  animationSpeed  Int     @default(3)
+  soundEnabled    Boolean @default(true)
+  highlightMoves  Boolean @default(true)
+  showCoordinates Boolean @default(true)
 
   // AI Coach preferences
-  coachingLevel     CoachingLevel @default(INTERMEDIATE)
-  explanationStyle  String  @default("encouraging")
-  voiceEnabled      Boolean @default(false)
-  autoAnalysis      Boolean @default(true)
+  coachingLevel    CoachingLevel @default(INTERMEDIATE)
+  explanationStyle String        @default("encouraging")
+  voiceEnabled     Boolean       @default(false)
+  autoAnalysis     Boolean       @default(true)
 
   // Notification preferences
-  emailNotifications    Boolean @default(true)
-  pushNotifications     Boolean @default(true)
-  trainingReminders     Boolean @default(true)
-  achievementAlerts     Boolean @default(true)
+  emailNotifications Boolean @default(true)
+  pushNotifications  Boolean @default(true)
+  trainingReminders  Boolean @default(true)
+  achievementAlerts  Boolean @default(true)
 
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@map("user_preferences")
 }
 
 model UserStatistics {
-  id                String  @id @default(cuid())
-  userId            String  @unique
-  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Game statistics
-  totalGames        Int     @default(0)
-  wins              Int     @default(0)
-  losses            Int     @default(0)
-  draws             Int     @default(0)
+  totalGames Int @default(0)
+  wins       Int @default(0)
+  losses     Int @default(0)
+  draws      Int @default(0)
 
   // Rating statistics
-  peakRating        Int     @default(1200)
-  averageAccuracy   Float   @default(0)
+  peakRating      Int   @default(1200)
+  averageAccuracy Float @default(0)
 
   // Training statistics
-  puzzlesSolved     Int     @default(0)
-  studyHours        Float   @default(0)
-  streakDays        Int     @default(0)
-  longestStreak     Int     @default(0)
+  puzzlesSolved Int   @default(0)
+  studyHours    Float @default(0)
+  streakDays    Int   @default(0)
+  longestStreak Int   @default(0)
 
   // Performance tracking
-  blunderRate       Float   @default(0)
-  mistakeRate       Float   @default(0)
-  inaccuracyRate    Float   @default(0)
+  blunderRate    Float @default(0)
+  mistakeRate    Float @default(0)
+  inaccuracyRate Float @default(0)
 
-  lastCalculated    DateTime @default(now())
+  lastCalculated DateTime @default(now())
 
   @@map("user_statistics")
 }
@@ -149,37 +149,37 @@ enum CoachingLevel {
 // ============================================================================
 
 model Organization {
-  id                String    @id @default(cuid())
-  name              String
-  slug              String    @unique
-  description       String?
-  logoUrl           String?
-  website           String?
+  id          String  @id @default(cuid())
+  name        String
+  slug        String  @unique
+  description String?
+  logoUrl     String?
+  website     String?
 
   // Organization type
-  type              OrganizationType @default(SCHOOL)
+  type OrganizationType @default(SCHOOL)
 
   // Billing & subscription
-  subscriptionTier  SubscriptionTier @default(FREE)
-  subscriptionId    String?
-  maxMembers        Int       @default(50)
+  subscriptionTier SubscriptionTier @default(FREE)
+  subscriptionId   String?
+  maxMembers       Int              @default(50)
 
   // Owner
-  ownerId           String
-  owner             User      @relation("OrganizationOwner", fields: [ownerId], references: [id])
+  ownerId String
+  owner   User   @relation("OrganizationOwner", fields: [ownerId], references: [id])
 
   // Settings
-  settings          Json      @default("{}")
+  settings Json @default("{}")
 
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  members           OrganizationMember[]
-  classes           Class[]
-  tournaments       Tournament[]
-  curricula         Curriculum[]
-  invitations       OrganizationInvitation[]
+  members     OrganizationMember[]
+  classes     Class[]
+  tournaments Tournament[]
+  curricula   Curriculum[]
+  invitations OrganizationInvitation[]
 
   // Performance indexes
   @@index([type])
@@ -190,34 +190,34 @@ model Organization {
 }
 
 model OrganizationMember {
-  id            String            @id @default(cuid())
-  userId        String
+  id             String           @id @default(cuid())
+  userId         String
   organizationId String
-  role          OrganizationRole  @default(STUDENT)
+  role           OrganizationRole @default(STUDENT)
 
-  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  joinedAt      DateTime          @default(now())
+  joinedAt DateTime @default(now())
 
   // Relationships
-  classMembers  ClassMember[]
+  classMembers ClassMember[]
 
   @@unique([userId, organizationId])
   @@map("organization_members")
 }
 
 model OrganizationInvitation {
-  id              String           @id @default(cuid())
-  email           String
-  organizationId  String
-  role            OrganizationRole @default(STUDENT)
-  token           String           @unique
-  expiresAt       DateTime
+  id             String           @id @default(cuid())
+  email          String
+  organizationId String
+  role           OrganizationRole @default(STUDENT)
+  token          String           @unique
+  expiresAt      DateTime
 
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  createdAt       DateTime         @default(now())
+  createdAt DateTime @default(now())
 
   @@unique([email, organizationId])
   @@map("organization_invitations")
@@ -242,101 +242,101 @@ enum OrganizationRole {
 // ============================================================================
 
 model Class {
-  id              String        @id @default(cuid())
-  name            String
-  description     String?
-  organizationId  String
-  teacherId       String
+  id             String  @id @default(cuid())
+  name           String
+  description    String?
+  organizationId String
+  teacherId      String
 
-  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   // Class settings
-  gradeLevel      String?
-  subject         String        @default("Chess")
-  maxStudents     Int           @default(30)
+  gradeLevel  String?
+  subject     String  @default("Chess")
+  maxStudents Int     @default(30)
 
   // Schedule
-  schedule        Json?         // Flexible schedule data
-  timezone        String        @default("UTC")
+  schedule Json? // Flexible schedule data
+  timezone String @default("UTC")
 
   // Status
-  isActive        Boolean       @default(true)
+  isActive Boolean @default(true)
 
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  members         ClassMember[]
-  assignments     Assignment[]
-  lessons         Lesson[]
+  members     ClassMember[]
+  assignments Assignment[]
+  lessons     Lesson[]
 
   @@map("classes")
 }
 
 model ClassMember {
-  id                    String              @id @default(cuid())
-  classId               String
-  organizationMemberId  String
+  id                   String @id @default(cuid())
+  classId              String
+  organizationMemberId String
 
-  class                 Class               @relation(fields: [classId], references: [id], onDelete: Cascade)
-  organizationMember    OrganizationMember  @relation(fields: [organizationMemberId], references: [id], onDelete: Cascade)
+  class              Class              @relation(fields: [classId], references: [id], onDelete: Cascade)
+  organizationMember OrganizationMember @relation(fields: [organizationMemberId], references: [id], onDelete: Cascade)
 
-  joinedAt              DateTime            @default(now())
+  joinedAt DateTime @default(now())
 
   @@unique([classId, organizationMemberId])
   @@map("class_members")
 }
 
 model Assignment {
-  id            String            @id @default(cuid())
-  title         String
-  description   String?
-  classId       String
+  id          String  @id @default(cuid())
+  title       String
+  description String?
+  classId     String
 
-  class         Class             @relation(fields: [classId], references: [id], onDelete: Cascade)
+  class Class @relation(fields: [classId], references: [id], onDelete: Cascade)
 
   // Assignment details
-  type          AssignmentType
-  content       Json              // Flexible content structure
+  type    AssignmentType
+  content Json // Flexible content structure
 
   // Scheduling
-  assignedAt    DateTime          @default(now())
-  dueAt         DateTime?
+  assignedAt DateTime  @default(now())
+  dueAt      DateTime?
 
   // Settings
-  maxAttempts   Int?
-  timeLimit     Int?              // in minutes
+  maxAttempts Int?
+  timeLimit   Int? // in minutes
 
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  submissions   AssignmentSubmission[]
+  submissions AssignmentSubmission[]
 
   @@map("assignments")
 }
 
 model AssignmentSubmission {
-  id            String      @id @default(cuid())
-  assignmentId  String
-  userId        String
+  id           String @id @default(cuid())
+  assignmentId String
+  userId       String
 
-  assignment    Assignment  @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
-  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Submission data
-  answers       Json
-  score         Float?
-  maxScore      Float?
-  timeSpent     Int?        // in seconds
-  attempt       Int         @default(1)
+  answers   Json
+  score     Float?
+  maxScore  Float?
+  timeSpent Int? // in seconds
+  attempt   Int    @default(1)
 
   // Status
-  status        SubmissionStatus @default(IN_PROGRESS)
+  status SubmissionStatus @default(IN_PROGRESS)
 
-  submittedAt   DateTime?
-  gradedAt      DateTime?
-  createdAt     DateTime    @default(now())
+  submittedAt DateTime?
+  gradedAt    DateTime?
+  createdAt   DateTime  @default(now())
 
   @@unique([assignmentId, userId, attempt])
   @@map("assignment_submissions")
@@ -363,101 +363,101 @@ enum SubmissionStatus {
 // ============================================================================
 
 model Curriculum {
-  id              String        @id @default(cuid())
-  title           String
-  description     String?
-  organizationId  String
+  id             String  @id @default(cuid())
+  title          String
+  description    String?
+  organizationId String
 
-  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   // Curriculum metadata
-  gradeLevel      String?
-  difficulty      DifficultyLevel @default(BEGINNER)
-  estimatedHours  Int?
+  gradeLevel     String?
+  difficulty     DifficultyLevel @default(BEGINNER)
+  estimatedHours Int?
 
   // Ordering and structure
-  order           Int           @default(0)
-  isPublished     Boolean       @default(false)
+  order       Int     @default(0)
+  isPublished Boolean @default(false)
 
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  lessons         Lesson[]
-  learningPaths   UserLearningPath[]
+  lessons       Lesson[]
+  learningPaths UserLearningPath[]
 
   @@map("curricula")
 }
 
 model Lesson {
-  id              String          @id @default(cuid())
-  title           String
-  description     String?
-  curriculumId    String?
-  classId         String?
+  id           String  @id @default(cuid())
+  title        String
+  description  String?
+  curriculumId String?
+  classId      String?
 
-  curriculum      Curriculum?     @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
-  class           Class?          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  curriculum Curriculum? @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  class      Class?      @relation(fields: [classId], references: [id], onDelete: Cascade)
 
   // Lesson content
-  content         Json            // Rich content structure
-  objectives      String[]        // Learning objectives
+  content    Json // Rich content structure
+  objectives String[] // Learning objectives
 
   // Metadata
-  difficulty      DifficultyLevel @default(BEGINNER)
-  estimatedTime   Int?            // in minutes
-  order           Int             @default(0)
+  difficulty    DifficultyLevel @default(BEGINNER)
+  estimatedTime Int? // in minutes
+  order         Int             @default(0)
 
   // Status
-  isPublished     Boolean         @default(false)
+  isPublished Boolean @default(false)
 
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  progress        LessonProgress[]
+  progress LessonProgress[]
 
   @@map("lessons")
 }
 
 model LessonProgress {
-  id            String          @id @default(cuid())
-  userId        String
-  lessonId      String
+  id       String @id @default(cuid())
+  userId   String
+  lessonId String
 
-  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  lesson        Lesson          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   // Progress tracking
-  status        ProgressStatus  @default(NOT_STARTED)
-  progress      Float           @default(0) // 0-100 percentage
-  timeSpent     Int             @default(0) // in seconds
+  status    ProgressStatus @default(NOT_STARTED)
+  progress  Float          @default(0) // 0-100 percentage
+  timeSpent Int            @default(0) // in seconds
 
   // Timestamps
-  startedAt     DateTime?
-  completedAt   DateTime?
-  lastAccessedAt DateTime       @default(now())
+  startedAt      DateTime?
+  completedAt    DateTime?
+  lastAccessedAt DateTime  @default(now())
 
   @@unique([userId, lessonId])
   @@map("lesson_progress")
 }
 
 model UserLearningPath {
-  id              String        @id @default(cuid())
-  userId          String
-  curriculumId    String
+  id           String @id @default(cuid())
+  userId       String
+  curriculumId String
 
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  curriculum      Curriculum    @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  curriculum Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
 
   // Progress tracking
   status          ProgressStatus @default(NOT_STARTED)
-  progress        Float         @default(0)
+  progress        Float          @default(0)
   currentLessonId String?
 
-  enrolledAt      DateTime      @default(now())
-  startedAt       DateTime?
-  completedAt     DateTime?
+  enrolledAt  DateTime  @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
 
   @@unique([userId, curriculumId])
   @@map("user_learning_paths")
@@ -483,48 +483,48 @@ enum ProgressStatus {
 // ============================================================================
 
 model Game {
-  id              String        @id @default(cuid())
+  id String @id @default(cuid())
 
   // Game metadata
-  white           String?       // Player name or user ID
-  black           String?       // Player name or user ID
-  whiteUserId     String?
-  blackUserId     String?
+  white       String? // Player name or user ID
+  black       String? // Player name or user ID
+  whiteUserId String?
+  blackUserId String?
 
-  whiteUser       User?         @relation(fields: [whiteUserId], references: [id])
-  blackUser       User?         @relation(fields: [blackUserId], references: [id])
+  whiteUser User? @relation("WhitePlayerGames", fields: [whiteUserId], references: [id])
+  blackUser User? @relation("BlackPlayerGames", fields: [blackUserId], references: [id])
 
   // Game details
-  pgn             String        @db.Text
-  fen             String?
-  result          GameResult
-  termination     GameTermination?
+  pgn         String           @db.Text
+  fen         String?
+  result      GameResult
+  termination GameTermination?
 
   // Ratings and time control
-  whiteRating     Int?
-  blackRating     Int?
-  timeControl     String?
+  whiteRating Int?
+  blackRating Int?
+  timeControl String?
 
   // Game context
-  event           String?
-  site            String?
-  round           String?
-  date            DateTime?
+  event String?
+  site  String?
+  round String?
+  date  DateTime?
 
   // Platform/source
-  platform        String?       // lichess, chess.com, etc.
-  externalId      String?       // External game ID
+  platform   String? // lichess, chess.com, etc.
+  externalId String? // External game ID
 
   // Classification
-  opening         String?
-  openingEco      String?       // ECO code
+  opening    String?
+  openingEco String? // ECO code
 
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  analyses        GameAnalysis[]
-  puzzles         Puzzle[]      @relation("GamePuzzles")
+  analyses GameAnalysis[]
+  puzzles  Puzzle[]       @relation("GamePuzzles")
 
   @@index([whiteUserId, date])
   @@index([blackUserId, date])
@@ -534,40 +534,40 @@ model Game {
 }
 
 model GameAnalysis {
-  id                String        @id @default(cuid())
-  gameId            String
-  userId            String
+  id     String @id @default(cuid())
+  gameId String
+  userId String
 
-  game              Game          @relation(fields: [gameId], references: [id], onDelete: Cascade)
-  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  game Game @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Analysis results
-  engineDepth       Int           @default(15)
-  engineTime        Int           @default(1000) // milliseconds
+  engineDepth Int @default(15)
+  engineTime  Int @default(1000) // milliseconds
 
   // Overall metrics
-  whiteAccuracy     Float?
-  blackAccuracy     Float?
+  whiteAccuracy Float?
+  blackAccuracy Float?
 
   // Move classifications
-  brilliantMoves    Int           @default(0)
-  greatMoves        Int           @default(0)
-  bestMoves         Int           @default(0)
-  excellentMoves    Int           @default(0)
-  goodMoves         Int           @default(0)
-  inaccuracies      Int           @default(0)
-  mistakes          Int           @default(0)
-  blunders          Int           @default(0)
+  brilliantMoves Int @default(0)
+  greatMoves     Int @default(0)
+  bestMoves      Int @default(0)
+  excellentMoves Int @default(0)
+  goodMoves      Int @default(0)
+  inaccuracies   Int @default(0)
+  mistakes       Int @default(0)
+  blunders       Int @default(0)
 
   // Detailed analysis data
-  evaluation        Json          // Move-by-move evaluation
-  annotations       Json?         // AI-generated annotations
+  evaluation  Json // Move-by-move evaluation
+  annotations Json? // AI-generated annotations
 
   // Analysis metadata
-  analysisType      AnalysisType  @default(ENGINE)
-  status            AnalysisStatus @default(COMPLETED)
+  analysisType AnalysisType   @default(ENGINE)
+  status       AnalysisStatus @default(COMPLETED)
 
-  createdAt         DateTime      @default(now())
+  createdAt DateTime @default(now())
 
   @@unique([gameId, userId])
   @@index([userId, createdAt])
@@ -612,37 +612,37 @@ enum AnalysisStatus {
 // ============================================================================
 
 model Puzzle {
-  id              String        @id @default(cuid())
+  id String @id @default(cuid())
 
   // Puzzle content
-  fen             String        // Starting position
-  moves           String[]      // Solution moves
-  description     String?
+  fen         String // Starting position
+  moves       String[] // Solution moves
+  description String?
 
   // Metadata
-  theme           PuzzleTheme
-  difficulty      Int           @default(1200) // Rating-based difficulty
-  popularity      Float         @default(0)
+  theme      PuzzleTheme
+  difficulty Int         @default(1200) // Rating-based difficulty
+  popularity Float       @default(0)
 
   // Source information
-  gameId          String?
-  game            Game?         @relation("GamePuzzles", fields: [gameId], references: [id])
-  source          String?       // lichess, chesstempo, etc.
-  externalId      String?
+  gameId     String?
+  game       Game?   @relation("GamePuzzles", fields: [gameId], references: [id])
+  source     String? // lichess, chesstempo, etc.
+  externalId String?
 
   // Quality metrics
   rating          Int?
   ratingDeviation Int?
-  playCount       Int           @default(0)
-  successRate     Float         @default(0)
+  playCount       Int   @default(0)
+  successRate     Float @default(0)
 
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  sessions        PuzzleSession[]
-  attempts        PuzzleAttempt[]
-  tags            PuzzleTag[]
+  sessions PuzzleSession[]
+  attempts PuzzleAttempt[]
+  tags     PuzzleTag[]
 
   @@index([theme, difficulty])
   @@index([rating])
@@ -651,61 +651,63 @@ model Puzzle {
 }
 
 model PuzzleSession {
-  id              String            @id @default(cuid())
-  userId          String
+  id     String @id @default(cuid())
+  userId String
 
-  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Session configuration
-  theme           PuzzleTheme?
-  minRating       Int?
-  maxRating       Int?
-  count           Int               @default(10)
+  theme     PuzzleTheme?
+  minRating Int?
+  maxRating Int?
+  count     Int          @default(10)
 
   // Session progress
-  currentPuzzle   Int               @default(0)
-  completed       Int               @default(0)
-  correct         Int               @default(0)
+  currentPuzzle Int @default(0)
+  completed     Int @default(0)
+  correct       Int @default(0)
 
   // Performance metrics
-  averageTime     Float?            // Average time per puzzle
-  accuracy        Float?            // Success rate
-  rating          Int?              // Session rating
+  averageTime Float? // Average time per puzzle
+  accuracy    Float? // Success rate
+  rating      Int? // Session rating
 
   // Status
-  status          SessionStatus     @default(IN_PROGRESS)
+  status SessionStatus @default(IN_PROGRESS)
 
-  startedAt       DateTime          @default(now())
-  completedAt     DateTime?
+  startedAt   DateTime  @default(now())
+  completedAt DateTime?
 
   // Relationships
-  attempts        PuzzleAttempt[]
+  attempts PuzzleAttempt[]
+  Puzzle   Puzzle?         @relation(fields: [puzzleId], references: [id])
+  puzzleId String?
 
   @@index([userId, startedAt])
   @@map("puzzle_sessions")
 }
 
 model PuzzleAttempt {
-  id              String          @id @default(cuid())
-  userId          String
-  puzzleId        String
-  sessionId       String?
+  id        String  @id @default(cuid())
+  userId    String
+  puzzleId  String
+  sessionId String?
 
-  user            User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  puzzle          Puzzle          @relation(fields: [puzzleId], references: [id], onDelete: Cascade)
-  session         PuzzleSession?  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  puzzle  Puzzle         @relation(fields: [puzzleId], references: [id], onDelete: Cascade)
+  session PuzzleSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   // Attempt data
-  userMoves       String[]        // Moves played by user
-  timeSpent       Int             // Time in milliseconds
-  hintsUsed       Int             @default(0)
+  userMoves String[] // Moves played by user
+  timeSpent Int // Time in milliseconds
+  hintsUsed Int      @default(0)
 
   // Result
-  solved          Boolean         @default(false)
-  rating          Int?            // Rating after this attempt
-  ratingChange    Int?            // Change in rating
+  solved       Boolean @default(false)
+  rating       Int? // Rating after this attempt
+  ratingChange Int? // Change in rating
 
-  createdAt       DateTime        @default(now())
+  createdAt DateTime @default(now())
 
   @@index([userId, createdAt])
   @@index([puzzleId, solved])
@@ -713,11 +715,11 @@ model PuzzleAttempt {
 }
 
 model PuzzleTag {
-  id          String    @id @default(cuid())
-  puzzleId    String
-  tag         String
+  id       String @id @default(cuid())
+  puzzleId String
+  tag      String
 
-  puzzle      Puzzle    @relation(fields: [puzzleId], references: [id], onDelete: Cascade)
+  puzzle Puzzle @relation(fields: [puzzleId], references: [id], onDelete: Cascade)
 
   @@unique([puzzleId, tag])
   @@map("puzzle_tags")
@@ -773,33 +775,33 @@ enum SessionStatus {
 // ============================================================================
 
 model TrainingSession {
-  id              String            @id @default(cuid())
-  userId          String
+  id     String @id @default(cuid())
+  userId String
 
-  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Session configuration
-  type            TrainingType
-  focus           String[]          // Areas of focus
-  targetTime      Int?              // Target duration in minutes
+  type       TrainingType
+  focus      String[] // Areas of focus
+  targetTime Int? // Target duration in minutes
 
   // Progress
-  actualTime      Int               @default(0) // Actual time spent
-  exercisesCount  Int               @default(0)
-  correctCount    Int               @default(0)
+  actualTime     Int @default(0) // Actual time spent
+  exercisesCount Int @default(0)
+  correctCount   Int @default(0)
 
   // Performance
-  accuracy        Float?
-  improvement     Float?
+  accuracy    Float?
+  improvement Float?
 
   // Spaced repetition data
-  interval        Int?              // Days until next review
-  easeFactor      Float             @default(2.5)
-  repetition      Int               @default(0)
+  interval   Int? // Days until next review
+  easeFactor Float @default(2.5)
+  repetition Int   @default(0)
 
-  startedAt       DateTime          @default(now())
-  completedAt     DateTime?
-  nextReviewAt    DateTime?
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+  nextReviewAt DateTime?
 
   @@index([userId, nextReviewAt])
   @@index([userId, type])
@@ -822,96 +824,96 @@ enum TrainingType {
 // ============================================================================
 
 model Tournament {
-  id              String            @id @default(cuid())
-  name            String
-  description     String?
-  organizationId  String?
+  id             String  @id @default(cuid())
+  name           String
+  description    String?
+  organizationId String?
 
-  organization    Organization?     @relation(fields: [organizationId], references: [id])
+  organization Organization? @relation(fields: [organizationId], references: [id])
 
   // Tournament settings
-  type            TournamentType
-  format          TournamentFormat  @default(SWISS)
-  timeControl     String
-  rounds          Int?
-  maxPlayers      Int?
+  type        TournamentType
+  format      TournamentFormat @default(SWISS)
+  timeControl String
+  rounds      Int?
+  maxPlayers  Int?
 
   // Scheduling
-  registrationStart   DateTime
-  registrationEnd     DateTime
-  startDate          DateTime
-  endDate            DateTime?
+  registrationStart DateTime
+  registrationEnd   DateTime
+  startDate         DateTime
+  endDate           DateTime?
 
   // Status
-  status          TournamentStatus  @default(PLANNED)
-  isPublic        Boolean           @default(true)
+  status   TournamentStatus @default(PLANNED)
+  isPublic Boolean          @default(true)
 
   // Entry requirements
-  minRating       Int?
-  maxRating       Int?
-  entryFee        Float?
+  minRating Int?
+  maxRating Int?
+  entryFee  Float?
 
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   // Relationships
-  participants    TournamentParticipant[]
-  rounds_data     TournamentRound[]
+  participants TournamentParticipant[]
+  rounds_data  TournamentRound[]
 
   @@map("tournaments")
 }
 
 model TournamentParticipant {
-  id              String        @id @default(cuid())
-  tournamentId    String
-  userId          String
+  id           String @id @default(cuid())
+  tournamentId String
+  userId       String
 
-  tournament      Tournament    @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   // Registration
-  registeredAt    DateTime      @default(now())
-  confirmed       Boolean       @default(false)
+  registeredAt DateTime @default(now())
+  confirmed    Boolean  @default(false)
 
   // Tournament results
-  score           Float         @default(0)
-  rank            Int?
+  score Float @default(0)
+  rank  Int?
 
   @@unique([tournamentId, userId])
   @@map("tournament_participants")
 }
 
 model TournamentRound {
-  id              String          @id @default(cuid())
-  tournamentId    String
-  roundNumber     Int
+  id           String @id @default(cuid())
+  tournamentId String
+  roundNumber  Int
 
-  tournament      Tournament      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
 
   // Round settings
-  startTime       DateTime
-  endTime         DateTime?
+  startTime DateTime
+  endTime   DateTime?
 
   // Relationships
-  pairings        TournamentPairing[]
+  pairings TournamentPairing[]
 
   @@unique([tournamentId, roundNumber])
   @@map("tournament_rounds")
 }
 
 model TournamentPairing {
-  id              String          @id @default(cuid())
-  roundId         String
-  whiteUserId     String
-  blackUserId     String
+  id          String @id @default(cuid())
+  roundId     String
+  whiteUserId String
+  blackUserId String
 
-  round           TournamentRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
-  whiteUser       User            @relation("WhitePairings", fields: [whiteUserId], references: [id])
-  blackUser       User            @relation("BlackPairings", fields: [blackUserId], references: [id])
+  round     TournamentRound @relation(fields: [roundId], references: [id], onDelete: Cascade)
+  whiteUser User            @relation("WhitePairings", fields: [whiteUserId], references: [id])
+  blackUser User            @relation("BlackPairings", fields: [blackUserId], references: [id])
 
   // Game result
-  result          GameResult?
-  gameId          String?         // Link to actual game if played
+  result GameResult?
+  gameId String? // Link to actual game if played
 
   @@map("tournament_pairings")
 }
@@ -944,23 +946,23 @@ enum TournamentStatus {
 // ============================================================================
 
 model Achievement {
-  id              String            @id @default(cuid())
-  name            String            @unique
-  description     String
-  category        AchievementCategory
+  id          String              @id @default(cuid())
+  name        String              @unique
+  description String
+  category    AchievementCategory
 
   // Requirements
-  requirement     Json              // Flexible requirement structure
-  points          Int               @default(0)
+  requirement Json // Flexible requirement structure
+  points      Int  @default(0)
 
   // Display
-  icon            String?
-  badgeUrl        String?
-  rarity          AchievementRarity @default(COMMON)
+  icon     String?
+  badgeUrl String?
+  rarity   AchievementRarity @default(COMMON)
 
-  isActive        Boolean           @default(true)
+  isActive Boolean @default(true)
 
-  createdAt       DateTime          @default(now())
+  createdAt DateTime @default(now())
 
   // Relationships
   userAchievements UserAchievement[]
@@ -969,19 +971,19 @@ model Achievement {
 }
 
 model UserAchievement {
-  id              String        @id @default(cuid())
-  userId          String
-  achievementId   String
+  id            String @id @default(cuid())
+  userId        String
+  achievementId String
 
-  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  achievement     Achievement   @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
 
   // Progress
-  progress        Float         @default(0)  // 0-100 percentage
-  completed       Boolean       @default(false)
+  progress  Float   @default(0) // 0-100 percentage
+  completed Boolean @default(false)
 
-  earnedAt        DateTime?
-  createdAt       DateTime      @default(now())
+  earnedAt  DateTime?
+  createdAt DateTime  @default(now())
 
   @@unique([userId, achievementId])
   @@map("user_achievements")
@@ -1012,12 +1014,12 @@ enum AchievementRarity {
 // ============================================================================
 
 model SystemMetrics {
-  id              String    @id @default(cuid())
+  id String @id @default(cuid())
 
   // Performance metrics
-  activeUsers     Int
-  totalGames      Int
-  puzzlesSolved   Int
+  activeUsers   Int
+  totalGames    Int
+  puzzlesSolved Int
 
   // System health
   avgResponseTime Float
@@ -1025,12 +1027,12 @@ model SystemMetrics {
   uptime          Float
 
   // Business metrics
-  newSignups      Int
-  conversions     Int
-  churnRate       Float
+  newSignups  Int
+  conversions Int
+  churnRate   Float
 
-  date            DateTime  @db.Date
-  createdAt       DateTime  @default(now())
+  date      DateTime @db.Date
+  createdAt DateTime @default(now())
 
   @@unique([date])
   @@map("system_metrics")
