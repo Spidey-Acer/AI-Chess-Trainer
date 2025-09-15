@@ -1,0 +1,27 @@
+{
+  "name": "@chessmind/adaptive-learning",
+  "version": "1.0.0",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "clean": "rm -rf dist",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@chessmind/database": "workspace:*",
+    "@prisma/client": "^5.7.1",
+    "zod": "^3.22.4",
+    "date-fns": "^3.0.6",
+    "lodash": "^4.17.21",
+    "ml-matrix": "^6.11.0",
+    "simple-statistics": "^7.8.3"
+  },
+  "devDependencies": {
+    "@types/lodash": "^4.14.202",
+    "tsup": "^8.0.1",
+    "typescript": "^5.3.3"
+  }
+}
