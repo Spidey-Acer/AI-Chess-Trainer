@@ -359,5 +359,11 @@ export class AdaptiveLearningService {
   }
 }
 
+// Advanced Components (Session 8b)
+export * from './advanced';
+
+// Integration APIs and External Systems
+export * from './integration';
+
 // Export a default instance for easy usage
 export const adaptiveLearning = new AdaptiveLearningService()
