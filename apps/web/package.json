@@ -16,6 +16,7 @@
     "@chessmind/ui": "workspace:*",
     "@chessmind/chess-engine": "workspace:*",
     "@chessmind/ai-coach": "workspace:*",
+    "@chessmind/payments": "workspace:*",
     "@clerk/nextjs": "^4.27.1",
     "@radix-ui/react-dialog": "^1.0.5",
     "@radix-ui/react-dropdown-menu": "^2.0.6",
@@ -30,7 +31,8 @@
     "tailwindcss-animate": "^1.0.7",
     "zustand": "^4.4.6",
     "svix": "^1.13.0",
-    "nanoid": "^5.0.0"
+    "nanoid": "^5.0.0",
+    "@stripe/stripe-js": "^2.1.11"
   },
   "devDependencies": {
     "@chessmind/eslint-config": "workspace:*",

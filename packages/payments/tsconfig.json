@@ -1,0 +1,11 @@
+{
+  "extends": "@chessmind/typescript-config/base.json",
+  "include": [
+    "src/**/*",
+    "index.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
+}
