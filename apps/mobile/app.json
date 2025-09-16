@@ -1,0 +1,93 @@
+{
+  "expo": {
+    "name": "ChessMind AI",
+    "slug": "chessmind-ai",
+    "version": "1.0.0",
+    "owner": "chessmind",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#007cba"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "bundleIdentifier": "com.chessmind.ai",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "ChessMind AI uses the camera to scan chess positions from physical boards.",
+        "NSMicrophoneUsageDescription": "ChessMind AI uses the microphone for voice coaching features.",
+        "NSFaceIDUsageDescription": "ChessMind AI uses Face ID to secure your account.",
+        "UIBackgroundModes": ["audio", "fetch", "processing"]
+      },
+      "config": {
+        "usesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.developer.siri": true
+      }
+    },
+    "android": {
+      "package": "com.chessmind.ai",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#007cba"
+      },
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "USE_FINGERPRINT",
+        "USE_BIOMETRIC",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#007cba",
+          "sounds": ["./assets/sounds/move.wav", "./assets/sounds/capture.wav"]
+        }
+      ],
+      [
+        "expo-background-fetch",
+        {
+          "startOnBoot": true
+        }
+      ],
+      "expo-local-authentication",
+      [
+        "expo-updates",
+        {
+          "username": "chessmind"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "your-eas-project-id"
+      }
+    },
+    "updates": {
+      "enabled": true,
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 30000,
+      "url": "https://u.expo.dev/your-project-id"
+    },
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    }
+  }
+}
