@@ -2,7 +2,8 @@
   "permissions": {
     "allow": [
       "Bash(pnpm type-check:*)",
-      "Bash(git add:*)"
+      "Bash(git add:*)",
+      "Bash(pnpm lint:*)"
     ],
     "deny": [],
     "ask": []
