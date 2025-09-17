@@ -1,12 +1,14 @@
 {
   "extends": "@chessmind/typescript-config/base.json",
   "compilerOptions": {
-    "lib": ["es2022"],
+    "lib": ["es2022", "dom", "dom.iterable"],
     "module": "ESNext",
-    "target": "es2022"
+    "target": "es2022",
+    "outDir": "dist",
+    "rootDir": "src"
   },
   "include": [
-    "**/*.ts"
+    "src/**/*"
   ],
-  "exclude": ["node_modules"]
+  "exclude": ["node_modules", "dist"]
 }
