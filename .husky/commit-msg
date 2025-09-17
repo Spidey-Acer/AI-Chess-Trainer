@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+# Validate commit message format
+# Expected format: type(scope): description
+# Examples: feat(auth): add user login, fix(ui): resolve button styling
+
+commit_regex='^(feat|fix|docs|style|refactor|test|chore|ci|perf|build)(\(.+\))?: .+'
+
+if ! grep -qE "$commit_regex" "$1"; then
+    echo "❌ Invalid commit message format!"
+    echo ""
+    echo "Expected format: type(scope): description"
+    echo ""
+    echo "Types: feat, fix, docs, style, refactor, test, chore, ci, perf, build"
+    echo "Examples:"
+    echo "  feat(auth): add user login functionality"
+    echo "  fix(ui): resolve button styling issue"
+    echo "  docs(readme): update installation instructions"
+    echo ""
+    exit 1
+fi

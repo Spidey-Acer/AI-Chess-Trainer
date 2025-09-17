@@ -23,6 +23,8 @@
     "@chessmind/chess-engine": "workspace:*",
     "@chessmind/ai-coach": "workspace:*",
     "@chessmind/payments": "workspace:*",
+    "@chessmind/utils": "workspace:*",
+    "@chessmind/env": "workspace:*",
     "@clerk/nextjs": "^4.27.1",
     "@radix-ui/react-dialog": "^1.0.5",
     "@radix-ui/react-dropdown-menu": "^2.0.6",
