@@ -24,7 +24,7 @@ export class AdaptiveContentEngine {
   }
   
   /**
-   * Select next content using multi-armed bandit approach
+   * Select next content using multi-armed bandit approach with collaborative filtering
    */
   async selectNextContent(
     studentModel: StudentModel,
@@ -33,29 +33,39 @@ export class AdaptiveContentEngine {
     spacedRepetitionDue: SpacedRepetitionItem[]
   ): Promise<ContentRecommendation[]> {
     const recommendations: ContentRecommendation[] = []
-    
+
     // Filter content based on basic constraints
     const eligibleContent = this.filterEligibleContent(
       availableContent,
       studentModel
     )
-    
+
+    // Apply collaborative filtering to find similar students
+    const similarStudents = await this.findSimilarStudents(studentModel)
+
     // Score each piece of content
     for (const problem of eligibleContent) {
       const recommendation = await this.scoreContent(
         problem,
         studentModel,
         learningGoals,
-        spacedRepetitionDue
+        spacedRepetitionDue,
+        similarStudents
       )
       recommendations.push(recommendation)
     }
-    
+
     // Apply Thompson Sampling for exploration/exploitation
     const sampledRecommendations = this.thompsonSampling(recommendations)
-    
+
+    // Apply Zone of Proximal Development filtering
+    const zpdFilteredRecommendations = this.filterByZoneOfProximalDevelopment(
+      sampledRecommendations,
+      studentModel
+    )
+
     // Sort by score and return top recommendations
-    return sampledRecommendations
+    return zpdFilteredRecommendations
       .sort((a, b) => b.score - a.score)
       .slice(0, 10)
   }
