@@ -1,0 +1,285 @@
+# Cloudflare Workers Configuration for ChessMind AI
+# Global edge deployment for chess analysis optimization
+
+name = "chessmind-ai-edge"
+main = "workers/chess-analysis-edge.js"
+compatibility_date = "2024-01-15"
+compatibility_flags = ["nodejs_compat"]
+
+# Account Configuration
+account_id = "your-cloudflare-account-id"
+zone_id = "your-cloudflare-zone-id"
+
+# Worker Settings
+workers_dev = false
+send_metrics = true
+
+# Resource Limits
+[limits]
+cpu_ms = 50000      # 50 seconds CPU time
+memory = 128        # 128 MB memory
+
+# Environment Variables
+[env.production.vars]
+ENVIRONMENT = "production"
+CHESS_ENGINE_API_KEY = "your-chess-engine-api-key"
+ANALYTICS_API_KEY = "your-analytics-api-key"
+LOG_LEVEL = "info"
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+CHESS_ENGINE_API_KEY = "your-staging-chess-engine-api-key"
+ANALYTICS_API_KEY = "your-staging-analytics-api-key"
+LOG_LEVEL = "debug"
+
+# KV Namespace Bindings for Caching
+[[env.production.kv_namespaces]]
+binding = "CHESS_CACHE"
+id = "your-chess-cache-namespace-id"
+preview_id = "your-chess-cache-preview-id"
+
+[[env.production.kv_namespaces]]
+binding = "OPENING_BOOK"
+id = "your-opening-book-namespace-id"
+preview_id = "your-opening-book-preview-id"
+
+[[env.production.kv_namespaces]]
+binding = "USER_PREFERENCES"
+id = "your-user-preferences-namespace-id"
+preview_id = "your-user-preferences-preview-id"
+
+[[env.staging.kv_namespaces]]
+binding = "CHESS_CACHE"
+id = "your-staging-chess-cache-namespace-id"
+
+[[env.staging.kv_namespaces]]
+binding = "OPENING_BOOK"
+id = "your-staging-opening-book-namespace-id"
+
+[[env.staging.kv_namespaces]]
+binding = "USER_PREFERENCES"
+id = "your-staging-user-preferences-namespace-id"
+
+# Durable Objects (for real-time game state)
+[[durable_objects.bindings]]
+name = "GAME_STATE"
+class_name = "GameStateObject"
+script_name = "chessmind-game-state"
+
+[[durable_objects.bindings]]
+name = "TOURNAMENT_STATE"
+class_name = "TournamentStateObject"
+script_name = "chessmind-tournament-state"
+
+# R2 Bucket Bindings (for large assets)
+[[r2_buckets]]
+binding = "CHESS_ASSETS"
+bucket_name = "chessmind-ai-assets"
+
+[[r2_buckets]]
+binding = "GAME_REPLAYS"
+bucket_name = "chessmind-ai-game-replays"
+
+# Analytics Engine Binding
+[[analytics_engine_datasets]]
+binding = "CHESS_ANALYTICS"
+dataset = "chessmind_ai_analytics"
+
+# Queue Bindings (for background processing)
+[[queues.producers]]
+binding = "ANALYSIS_QUEUE"
+queue = "chess-analysis-queue"
+
+[[queues.producers]]
+binding = "NOTIFICATION_QUEUE"
+queue = "notification-queue"
+
+# Custom Routes and Domains
+[[routes]]
+pattern = "chessmind.ai/api/chess/*"
+zone_name = "chessmind.ai"
+
+[[routes]]
+pattern = "api.chessmind.ai/chess/*"
+zone_name = "chessmind.ai"
+
+[[routes]]
+pattern = "*.chessmind.ai/api/edge/*"
+zone_name = "chessmind.ai"
+
+# Cron Triggers for Maintenance
+[[triggers]]
+crons = ["0 */6 * * *"]  # Every 6 hours
+pattern = "/api/cache/cleanup"
+
+[[triggers]]
+crons = ["0 2 * * *"]    # Daily at 2 AM UTC
+pattern = "/api/analytics/aggregate"
+
+[[triggers]]
+crons = ["*/15 * * * *"]  # Every 15 minutes
+pattern = "/api/health/check"
+
+# Build Configuration
+[build]
+command = "npm run build:worker"
+cwd = "infrastructure/cloudflare"
+watch_dir = "workers"
+
+[build.upload]
+format = "modules"
+dir = "dist"
+main = "./chess-analysis-edge.js"
+
+# Deployment Configuration
+[deploy]
+compatibility_date = "2024-01-15"
+compatibility_flags = ["nodejs_compat"]
+
+# Custom Domains
+[[custom_domains]]
+domain = "edge.chessmind.ai"
+certificate_id = "your-ssl-certificate-id"
+
+# Rate Limiting
+[rate_limiting]
+max_requests_per_minute = 1000
+burst_capacity = 100
+
+# Security Headers
+[security]
+content_security_policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' https: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';"
+x_frame_options = "DENY"
+x_content_type_options = "nosniff"
+referrer_policy = "strict-origin-when-cross-origin"
+
+# Performance Optimization
+[performance]
+# Cache static assets aggressively
+browser_ttl = 31536000  # 1 year for static assets
+edge_ttl = 86400        # 1 day at edge
+always_online = true
+rocket_loader = false   # Disabled for chess game performance
+mirage = false          # Disabled for chess board images
+polish = "lossy"        # Image optimization
+webp = true            # Convert to WebP when supported
+avif = true            # Convert to AVIF when supported
+
+# Origin Settings
+[origin]
+max_connections = 100
+connection_timeout = 30
+read_timeout = 60
+
+# Load Balancing for Chess Engines
+[load_balancer]
+default_pool = "primary-engines"
+fallback_pool = "fallback-engines"
+steering_policy = "geo"
+
+[[load_balancer.pools]]
+name = "primary-engines"
+origins = [
+  "chess-engine-us.chessmind.ai",
+  "chess-engine-eu.chessmind.ai",
+  "chess-engine-asia.chessmind.ai"
+]
+monitor = "https://chess-engine-us.chessmind.ai/health"
+notification_email = "alerts@chessmind.ai"
+
+[[load_balancer.pools]]
+name = "fallback-engines"
+origins = [
+  "chess-engine-fallback-1.chessmind.ai",
+  "chess-engine-fallback-2.chessmind.ai"
+]
+monitor = "https://chess-engine-fallback-1.chessmind.ai/health"
+
+# Geographic Steering
+[[load_balancer.regions]]
+name = "North America"
+pool = "primary-engines"
+countries = ["US", "CA", "MX"]
+
+[[load_balancer.regions]]
+name = "Europe"
+pool = "primary-engines"
+countries = ["GB", "DE", "FR", "IT", "ES", "NL", "BE", "CH", "AT", "SE", "NO", "DK", "FI"]
+
+[[load_balancer.regions]]
+name = "Asia Pacific"
+pool = "primary-engines"
+countries = ["JP", "KR", "CN", "IN", "SG", "AU", "NZ", "TH", "MY", "PH", "VN", "ID"]
+
+# Monitoring and Alerts
+[monitoring]
+enabled = true
+threshold_alerts = true
+email_notifications = ["ops@chessmind.ai", "engineering@chessmind.ai"]
+
+[monitoring.thresholds]
+error_rate = 0.05          # 5% error rate threshold
+response_time_p99 = 5000   # 5 second P99 response time
+cpu_utilization = 0.8     # 80% CPU utilization
+memory_utilization = 0.85 # 85% memory utilization
+
+# Logging Configuration
+[logging]
+level = "info"
+structured = true
+include_request_details = true
+include_response_details = false  # Don't log chess analysis data
+retention_days = 30
+
+# Development Settings
+[dev]
+ip = "127.0.0.1"
+port = 8787
+local_protocol = "http"
+upstream_protocol = "https"
+
+# AI/ML Integration for Chess Analysis
+[ai]
+enabled = true
+model_endpoint = "https://ai.chessmind.ai/models"
+max_concurrent_requests = 50
+timeout_ms = 15000
+
+# Real-time Features
+[websockets]
+enabled = true
+max_connections_per_worker = 1000
+ping_interval = 30000
+pong_timeout = 5000
+
+# Chess-Specific Configuration
+[chess]
+stockfish_depth_limit = 20
+analysis_timeout_ms = 10000
+opening_book_size_mb = 50
+puzzle_cache_size_mb = 20
+max_concurrent_analysis = 100
+
+# Backup and Recovery
+[backup]
+enabled = true
+retention_days = 90
+encryption = "AES-256"
+verification = true
+
+# Feature Flags
+[features]
+advanced_analysis = true
+real_time_games = true
+tournament_mode = true
+ai_coaching = true
+puzzle_trainer = true
+opening_explorer = true
+endgame_tablebase = true
+
+# Cost Optimization
+[cost_optimization]
+auto_scaling = true
+cold_start_optimization = true
+bundle_size_limit_mb = 5
+dead_code_elimination = true

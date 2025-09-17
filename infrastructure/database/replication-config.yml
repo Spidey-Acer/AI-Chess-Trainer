@@ -1,0 +1,430 @@
+# ChessMind AI Database Replication and Scaling Configuration
+# Multi-region setup with read replicas and automatic failover
+
+version: '3.8'
+
+services:
+  # Primary Database (Write Master)
+  postgres-primary:
+    image: postgres:15-alpine
+    container_name: chessmind-db-primary
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chessmind_ai
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_REPLICATION_USER: ${POSTGRES_REPLICATION_USER}
+      POSTGRES_REPLICATION_PASSWORD: ${POSTGRES_REPLICATION_PASSWORD}
+
+    volumes:
+      - postgres_primary_data:/var/lib/postgresql/data
+      - ./postgresql-primary.conf:/etc/postgresql/postgresql.conf
+      - ./pg_hba.conf:/etc/postgresql/pg_hba.conf
+      - ./production-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./seed-data.sql:/docker-entrypoint-initdb.d/02-seed.sql
+
+    ports:
+      - "5432:5432"
+
+    command: |
+      postgres
+      -c config_file=/etc/postgresql/postgresql.conf
+      -c hba_file=/etc/postgresql/pg_hba.conf
+      -c wal_level=replica
+      -c max_wal_senders=10
+      -c max_replication_slots=10
+      -c hot_standby=on
+      -c archive_mode=on
+      -c archive_command='cp %p /var/lib/postgresql/wal_archive/%f'
+
+    networks:
+      - chessmind-db-network
+
+    labels:
+      - "traefik.enable=false"
+      - "role=primary"
+      - "region=us-east-1"
+
+  # Read Replica 1 (US East)
+  postgres-replica-us-east:
+    image: postgres:15-alpine
+    container_name: chessmind-db-replica-us-east
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chessmind_ai
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGUSER: ${POSTGRES_REPLICATION_USER}
+      PGPASSWORD: ${POSTGRES_REPLICATION_PASSWORD}
+
+    volumes:
+      - postgres_replica_us_east_data:/var/lib/postgresql/data
+      - ./postgresql-replica.conf:/etc/postgresql/postgresql.conf
+
+    ports:
+      - "5433:5432"
+
+    depends_on:
+      - postgres-primary
+
+    command: |
+      bash -c "
+      until pg_basebackup -h postgres-primary -D /var/lib/postgresql/data -U ${POSTGRES_REPLICATION_USER} -v -P -W; do
+        echo 'Waiting for primary to be ready for backup...'
+        sleep 5
+      done
+      echo 'standby_mode = on' >> /var/lib/postgresql/data/recovery.conf
+      echo 'primary_conninfo = \"host=postgres-primary port=5432 user=${POSTGRES_REPLICATION_USER}\"' >> /var/lib/postgresql/data/recovery.conf
+      postgres -c config_file=/etc/postgresql/postgresql.conf
+      "
+
+    networks:
+      - chessmind-db-network
+
+    labels:
+      - "role=replica"
+      - "region=us-east-1"
+      - "read_only=true"
+
+  # Read Replica 2 (US West)
+  postgres-replica-us-west:
+    image: postgres:15-alpine
+    container_name: chessmind-db-replica-us-west
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chessmind_ai
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGUSER: ${POSTGRES_REPLICATION_USER}
+      PGPASSWORD: ${POSTGRES_REPLICATION_PASSWORD}
+
+    volumes:
+      - postgres_replica_us_west_data:/var/lib/postgresql/data
+      - ./postgresql-replica.conf:/etc/postgresql/postgresql.conf
+
+    ports:
+      - "5434:5432"
+
+    depends_on:
+      - postgres-primary
+
+    command: |
+      bash -c "
+      until pg_basebackup -h postgres-primary -D /var/lib/postgresql/data -U ${POSTGRES_REPLICATION_USER} -v -P -W; do
+        echo 'Waiting for primary to be ready for backup...'
+        sleep 5
+      done
+      echo 'standby_mode = on' >> /var/lib/postgresql/data/recovery.conf
+      echo 'primary_conninfo = \"host=postgres-primary port=5432 user=${POSTGRES_REPLICATION_USER}\"' >> /var/lib/postgresql/data/recovery.conf
+      postgres -c config_file=/etc/postgresql/postgresql.conf
+      "
+
+    networks:
+      - chessmind-db-network
+
+    labels:
+      - "role=replica"
+      - "region=us-west-1"
+      - "read_only=true"
+
+  # Read Replica 3 (Europe)
+  postgres-replica-eu:
+    image: postgres:15-alpine
+    container_name: chessmind-db-replica-eu
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: chessmind_ai
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGUSER: ${POSTGRES_REPLICATION_USER}
+      PGPASSWORD: ${POSTGRES_REPLICATION_PASSWORD}
+
+    volumes:
+      - postgres_replica_eu_data:/var/lib/postgresql/data
+      - ./postgresql-replica.conf:/etc/postgresql/postgresql.conf
+
+    ports:
+      - "5435:5432"
+
+    depends_on:
+      - postgres-primary
+
+    command: |
+      bash -c "
+      until pg_basebackup -h postgres-primary -D /var/lib/postgresql/data -U ${POSTGRES_REPLICATION_USER} -v -P -W; do
+        echo 'Waiting for primary to be ready for backup...'
+        sleep 5
+      done
+      echo 'standby_mode = on' >> /var/lib/postgresql/data/recovery.conf
+      echo 'primary_conninfo = \"host=postgres-primary port=5432 user=${POSTGRES_REPLICATION_USER}\"' >> /var/lib/postgresql/data/recovery.conf
+      postgres -c config_file=/etc/postgresql/postgresql.conf
+      "
+
+    networks:
+      - chessmind-db-network
+
+    labels:
+      - "role=replica"
+      - "region=eu-west-1"
+      - "read_only=true"
+
+  # PgBouncer Connection Pool
+  pgbouncer:
+    image: pgbouncer/pgbouncer:latest
+    container_name: chessmind-pgbouncer
+    restart: unless-stopped
+    environment:
+      DATABASES_HOST: postgres-primary
+      DATABASES_PORT: 5432
+      DATABASES_USER: ${POSTGRES_USER}
+      DATABASES_PASSWORD: ${POSTGRES_PASSWORD}
+      DATABASES_DBNAME: chessmind_ai
+      POOL_MODE: transaction
+      SERVER_RESET_QUERY: DISCARD ALL
+      MAX_CLIENT_CONN: 1000
+      DEFAULT_POOL_SIZE: 50
+      MIN_POOL_SIZE: 10
+      RESERVE_POOL_SIZE: 5
+
+    ports:
+      - "6432:6432"
+
+    depends_on:
+      - postgres-primary
+
+    volumes:
+      - ./pgbouncer.ini:/etc/pgbouncer/pgbouncer.ini
+      - ./userlist.txt:/etc/pgbouncer/userlist.txt
+
+    networks:
+      - chessmind-db-network
+
+  # Redis for Caching and Sessions
+  redis-primary:
+    image: redis:7-alpine
+    container_name: chessmind-redis-primary
+    restart: unless-stopped
+    command: |
+      redis-server
+      --appendonly yes
+      --appendfsync everysec
+      --maxmemory 2gb
+      --maxmemory-policy allkeys-lru
+      --save 900 1
+      --save 300 10
+      --save 60 10000
+
+    volumes:
+      - redis_primary_data:/data
+      - ./redis-primary.conf:/usr/local/etc/redis/redis.conf
+
+    ports:
+      - "6379:6379"
+
+    networks:
+      - chessmind-db-network
+
+  # Redis Sentinel for High Availability
+  redis-sentinel:
+    image: redis:7-alpine
+    container_name: chessmind-redis-sentinel
+    restart: unless-stopped
+    command: redis-sentinel /usr/local/etc/redis/sentinel.conf
+
+    volumes:
+      - ./redis-sentinel.conf:/usr/local/etc/redis/sentinel.conf
+
+    ports:
+      - "26379:26379"
+
+    depends_on:
+      - redis-primary
+
+    networks:
+      - chessmind-db-network
+
+  # Database Backup Service
+  postgres-backup:
+    image: postgres:15-alpine
+    container_name: chessmind-db-backup
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: postgres-primary
+      POSTGRES_DB: chessmind_ai
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_SCHEDULE: "0 2 * * *" # Daily at 2 AM
+      BACKUP_RETENTION_DAYS: 30
+      S3_BUCKET: ${BACKUP_S3_BUCKET}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+
+    volumes:
+      - postgres_backups:/backups
+      - ./backup-script.sh:/usr/local/bin/backup-script.sh
+
+    command: |
+      sh -c "
+      apk add --no-cache aws-cli cron
+      chmod +x /usr/local/bin/backup-script.sh
+      echo '${BACKUP_SCHEDULE} /usr/local/bin/backup-script.sh' | crontab -
+      crond -f
+      "
+
+    depends_on:
+      - postgres-primary
+
+    networks:
+      - chessmind-db-network
+
+  # Database Monitoring with pgAdmin
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: chessmind-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+      - ./pgadmin-servers.json:/pgadmin4/servers.json
+
+    ports:
+      - "8080:80"
+
+    depends_on:
+      - postgres-primary
+
+    networks:
+      - chessmind-db-network
+
+  # Database Performance Monitoring
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:latest
+    container_name: chessmind-postgres-exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres-primary:5432/chessmind_ai?sslmode=disable"
+      PG_EXPORTER_WEB_LISTEN_ADDRESS: ":9187"
+      PG_EXPORTER_EXTEND_QUERY_PATH: "/etc/postgres_exporter/queries.yaml"
+
+    volumes:
+      - ./postgres-exporter-queries.yaml:/etc/postgres_exporter/queries.yaml
+
+    ports:
+      - "9187:9187"
+
+    depends_on:
+      - postgres-primary
+
+    networks:
+      - chessmind-db-network
+
+  # Load Balancer for Read Queries
+  haproxy:
+    image: haproxy:2.8-alpine
+    container_name: chessmind-haproxy
+    restart: unless-stopped
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg
+
+    ports:
+      - "5000:5000"  # Write queries (primary)
+      - "5001:5001"  # Read queries (replicas)
+
+    depends_on:
+      - postgres-primary
+      - postgres-replica-us-east
+      - postgres-replica-us-west
+      - postgres-replica-eu
+
+    networks:
+      - chessmind-db-network
+
+volumes:
+  postgres_primary_data:
+    driver: local
+  postgres_replica_us_east_data:
+    driver: local
+  postgres_replica_us_west_data:
+    driver: local
+  postgres_replica_eu_data:
+    driver: local
+  redis_primary_data:
+    driver: local
+  postgres_backups:
+    driver: local
+  pgadmin_data:
+    driver: local
+
+networks:
+  chessmind-db-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
+
+# ============================================================================
+# Production Configuration Files
+# ============================================================================
+
+# PostgreSQL Primary Configuration (postgresql-primary.conf)
+configs:
+  postgresql-primary:
+    external: true
+    name: postgresql-primary-config
+
+  postgresql-replica:
+    external: true
+    name: postgresql-replica-config
+
+  pgbouncer:
+    external: true
+    name: pgbouncer-config
+
+  haproxy:
+    external: true
+    name: haproxy-config
+
+# ============================================================================
+# Health Checks and Monitoring
+# ============================================================================
+
+x-health-check: &health-check
+  interval: 30s
+  timeout: 10s
+  retries: 3
+  start_period: 60s
+
+services:
+  postgres-primary:
+    healthcheck:
+      <<: *health-check
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d chessmind_ai"]
+
+  postgres-replica-us-east:
+    healthcheck:
+      <<: *health-check
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d chessmind_ai"]
+
+  postgres-replica-us-west:
+    healthcheck:
+      <<: *health-check
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d chessmind_ai"]
+
+  postgres-replica-eu:
+    healthcheck:
+      <<: *health-check
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d chessmind_ai"]
+
+  redis-primary:
+    healthcheck:
+      <<: *health-check
+      test: ["CMD", "redis-cli", "ping"]
+
+  pgbouncer:
+    healthcheck:
+      <<: *health-check
+      test: ["CMD-SHELL", "psql -h localhost -p 6432 -U ${POSTGRES_USER} -d chessmind_ai -c 'SELECT 1'"]

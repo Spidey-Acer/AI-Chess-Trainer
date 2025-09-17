@@ -1,0 +1,344 @@
+# ChessMind AI Alertmanager Configuration
+# Comprehensive alerting for production chess platform
+
+global:
+  smtp_smarthost: 'smtp.sendgrid.net:587'
+  smtp_from: 'alerts@chessmind.ai'
+  smtp_auth_username: 'apikey'
+  smtp_auth_password: '${SENDGRID_API_KEY}'
+
+  slack_api_url: '${SLACK_WEBHOOK_URL}'
+
+  pagerduty_url: 'https://events.pagerduty.com/v2/enqueue'
+
+# Email and notification templates
+templates:
+  - '/etc/alertmanager/templates/*.tmpl'
+
+# Route configuration for different alert types
+route:
+  group_by: ['alertname', 'cluster', 'service']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+  receiver: 'default'
+
+  routes:
+    # Critical chess engine alerts - immediate escalation
+    - match:
+        service: chess-engine
+        severity: critical
+      receiver: 'chess-engine-critical'
+      group_wait: 10s
+      repeat_interval: 5m
+
+    # Database issues - high priority
+    - match:
+        service: postgres
+        severity: critical
+      receiver: 'database-critical'
+      group_wait: 15s
+      repeat_interval: 10m
+
+    # API performance issues
+    - match:
+        service: chessmind-api
+        severity: critical
+      receiver: 'api-critical'
+      group_wait: 20s
+      repeat_interval: 15m
+
+    # Business metric alerts
+    - match:
+        category: business
+      receiver: 'business-alerts'
+      group_wait: 2m
+      repeat_interval: 1h
+
+    # Security incidents
+    - match:
+        category: security
+      receiver: 'security-incidents'
+      group_wait: 5s
+      repeat_interval: 30m
+
+    # Payment system alerts
+    - match:
+        service: payments
+      receiver: 'payment-alerts'
+      group_wait: 30s
+      repeat_interval: 30m
+
+    # Warning level alerts
+    - match:
+        severity: warning
+      receiver: 'warning-alerts'
+      group_wait: 5m
+      repeat_interval: 6h
+
+# Inhibition rules to prevent alert spam
+inhibit_rules:
+  # Inhibit warning if critical alert is firing
+  - source_match:
+      severity: 'critical'
+    target_match:
+      severity: 'warning'
+    equal: ['alertname', 'cluster', 'service']
+
+  # Inhibit database replica alerts if primary is down
+  - source_match:
+      service: 'postgres'
+      role: 'primary'
+    target_match:
+      service: 'postgres'
+      role: 'replica'
+    equal: ['cluster']
+
+# Receiver configurations
+receivers:
+  # Default receiver for unmatched alerts
+  - name: 'default'
+    email_configs:
+      - to: 'engineering@chessmind.ai'
+        subject: '[ChessMind AI] {{ .GroupLabels.alertname }}'
+        body: |
+          {{ range .Alerts }}
+          Alert: {{ .Annotations.summary }}
+          Description: {{ .Annotations.description }}
+          Labels: {{ range .Labels.SortedPairs }}
+            {{ .Name }}: {{ .Value }}
+          {{ end }}
+          {{ end }}
+
+    slack_configs:
+      - channel: '#alerts'
+        title: 'ChessMind AI Alert'
+        text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ end }}'
+
+  # Critical chess engine alerts
+  - name: 'chess-engine-critical'
+    pagerduty_configs:
+      - routing_key: '${PAGERDUTY_CHESS_ENGINE_KEY}'
+        description: '{{ .GroupLabels.alertname }}: Chess Engine Critical Issue'
+        severity: 'critical'
+        details:
+          firing: '{{ .Alerts.Firing | len }}'
+          resolved: '{{ .Alerts.Resolved | len }}'
+
+    slack_configs:
+      - channel: '#chess-engine-alerts'
+        title: '🚨 CRITICAL: Chess Engine Issue'
+        text: |
+          *Alert:* {{ .GroupLabels.alertname }}
+          *Severity:* {{ .CommonLabels.severity }}
+          *Region:* {{ .CommonLabels.region }}
+
+          {{ range .Alerts }}
+          *Summary:* {{ .Annotations.summary }}
+          *Description:* {{ .Annotations.description }}
+          {{ end }}
+        color: 'danger'
+
+    email_configs:
+      - to: 'chess-engine-team@chessmind.ai'
+        subject: '🚨 CRITICAL: Chess Engine Alert - {{ .GroupLabels.alertname }}'
+        html: |
+          <h2>Critical Chess Engine Alert</h2>
+          <p><strong>Alert:</strong> {{ .GroupLabels.alertname }}</p>
+          <p><strong>Severity:</strong> {{ .CommonLabels.severity }}</p>
+
+          {{ range .Alerts }}
+          <h3>{{ .Annotations.summary }}</h3>
+          <p>{{ .Annotations.description }}</p>
+          <p><strong>Started:</strong> {{ .StartsAt }}</p>
+          {{ end }}
+
+  # Database critical alerts
+  - name: 'database-critical'
+    pagerduty_configs:
+      - routing_key: '${PAGERDUTY_DATABASE_KEY}'
+        description: '{{ .GroupLabels.alertname }}: Database Critical Issue'
+        severity: 'critical'
+
+    slack_configs:
+      - channel: '#database-alerts'
+        title: '🔥 CRITICAL: Database Issue'
+        text: |
+          *Database Alert:* {{ .GroupLabels.alertname }}
+          *Role:* {{ .CommonLabels.role }}
+          *Instance:* {{ .CommonLabels.instance }}
+
+          {{ range .Alerts }}
+          {{ .Annotations.summary }}
+          {{ .Annotations.description }}
+          {{ end }}
+        color: 'danger'
+
+    email_configs:
+      - to: 'database-team@chessmind.ai'
+        subject: '🔥 CRITICAL: Database Alert - {{ .GroupLabels.alertname }}'
+
+  # API critical alerts
+  - name: 'api-critical'
+    slack_configs:
+      - channel: '#api-alerts'
+        title: '⚡ CRITICAL: API Issue'
+        text: |
+          *API Alert:* {{ .GroupLabels.alertname }}
+          *Endpoint:* {{ .CommonLabels.method }} {{ .CommonLabels.route }}
+          *Region:* {{ .CommonLabels.region }}
+
+          {{ range .Alerts }}
+          {{ .Annotations.summary }}
+          {{ end }}
+        color: 'danger'
+
+    email_configs:
+      - to: 'api-team@chessmind.ai'
+        subject: '⚡ CRITICAL: API Alert - {{ .GroupLabels.alertname }}'
+
+  # Business metric alerts
+  - name: 'business-alerts'
+    slack_configs:
+      - channel: '#business-metrics'
+        title: '📊 Business Metric Alert'
+        text: |
+          *Business Alert:* {{ .GroupLabels.alertname }}
+
+          {{ range .Alerts }}
+          *Summary:* {{ .Annotations.summary }}
+          *Impact:* {{ .Annotations.business_impact }}
+          {{ end }}
+        color: 'warning'
+
+    email_configs:
+      - to: 'business-team@chessmind.ai'
+        subject: '📊 Business Alert - {{ .GroupLabels.alertname }}'
+
+  # Security incident alerts
+  - name: 'security-incidents'
+    pagerduty_configs:
+      - routing_key: '${PAGERDUTY_SECURITY_KEY}'
+        description: '{{ .GroupLabels.alertname }}: Security Incident'
+        severity: 'critical'
+
+    slack_configs:
+      - channel: '#security-incidents'
+        title: '🛡️ SECURITY INCIDENT'
+        text: |
+          *Security Alert:* {{ .GroupLabels.alertname }}
+          *Threat Level:* {{ .CommonLabels.threat_level }}
+
+          {{ range .Alerts }}
+          *Summary:* {{ .Annotations.summary }}
+          *Recommended Action:* {{ .Annotations.recommended_action }}
+          {{ end }}
+        color: 'danger'
+
+    email_configs:
+      - to: 'security-team@chessmind.ai'
+        subject: '🛡️ SECURITY INCIDENT - {{ .GroupLabels.alertname }}'
+
+  # Payment system alerts
+  - name: 'payment-alerts'
+    slack_configs:
+      - channel: '#payment-alerts'
+        title: '💳 Payment System Alert'
+        text: |
+          *Payment Alert:* {{ .GroupLabels.alertname }}
+          *Provider:* {{ .CommonLabels.payment_provider }}
+
+          {{ range .Alerts }}
+          *Summary:* {{ .Annotations.summary }}
+          *Financial Impact:* {{ .Annotations.financial_impact }}
+          {{ end }}
+        color: 'warning'
+
+    email_configs:
+      - to: 'payments-team@chessmind.ai'
+        subject: '💳 Payment Alert - {{ .GroupLabels.alertname }}'
+
+  # Warning level alerts
+  - name: 'warning-alerts'
+    slack_configs:
+      - channel: '#warnings'
+        title: '⚠️ Warning Alert'
+        text: |
+          *Warning:* {{ .GroupLabels.alertname }}
+          *Service:* {{ .CommonLabels.service }}
+
+          {{ range .Alerts }}
+          {{ .Annotations.summary }}
+          {{ end }}
+        color: 'warning'
+
+    email_configs:
+      - to: 'engineering@chessmind.ai'
+        subject: '⚠️ Warning - {{ .GroupLabels.alertname }}'
+
+# Time-based routing for different alert schedules
+time_intervals:
+  - name: 'business-hours'
+    time_intervals:
+      - times:
+          - start_time: '09:00'
+            end_time: '17:00'
+        weekdays: ['monday:friday']
+
+  - name: 'off-hours'
+    time_intervals:
+      - times:
+          - start_time: '17:01'
+            end_time: '08:59'
+        weekdays: ['monday:friday']
+      - times:
+          - start_time: '00:00'
+            end_time: '23:59'
+        weekdays: ['saturday', 'sunday']
+
+# Mute rules for maintenance windows
+mute_time_intervals:
+  - name: 'maintenance-window'
+    time_intervals:
+      - times:
+          - start_time: '02:00'
+            end_time: '04:00'
+        weekdays: ['sunday']
+
+# Advanced routing for different environments
+routes:
+  # Production alerts get full escalation
+  - match:
+      environment: production
+    receiver: 'production-alerts'
+    routes:
+      - match:
+          severity: critical
+        receiver: 'production-critical'
+
+  # Staging alerts go to development team only
+  - match:
+      environment: staging
+    receiver: 'staging-alerts'
+
+receivers:
+  - name: 'production-alerts'
+    slack_configs:
+      - channel: '#production-alerts'
+
+  - name: 'production-critical'
+    pagerduty_configs:
+      - routing_key: '${PAGERDUTY_PRODUCTION_KEY}'
+
+  - name: 'staging-alerts'
+    slack_configs:
+      - channel: '#staging-alerts'
+
+# Webhook configurations for custom integrations
+receivers:
+  - name: 'webhook-alerts'
+    webhook_configs:
+      - url: 'https://hooks.chessmind.ai/alertmanager'
+        http_config:
+          bearer_token: '${WEBHOOK_TOKEN}'
+        send_resolved: true

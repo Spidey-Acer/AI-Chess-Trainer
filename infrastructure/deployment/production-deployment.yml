@@ -1,0 +1,640 @@
+# ChessMind AI Production Deployment Pipeline
+# Automated deployment workflow for enterprise chess platform
+
+name: ChessMind AI Production Deployment
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      deployment_type:
+        description: 'Deployment Type'
+        required: true
+        default: 'rolling'
+        type: choice
+        options:
+          - rolling
+          - blue-green
+          - canary
+          - emergency-rollback
+      environment:
+        description: 'Target Environment'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - staging
+          - production
+          - disaster-recovery
+
+env:
+  DEPLOYMENT_ID: ${{ github.run_id }}
+  ARTIFACT_REGISTRY: ghcr.io/chessmind-ai
+  CHESS_ENGINE_VERSION: stockfish-16.1
+  AI_MODEL_VERSION: gpt-4-turbo-2024-01-15
+
+jobs:
+  # Pre-deployment validation and security checks
+  pre-deployment-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      validation-passed: ${{ steps.validation.outputs.passed }}
+      security-scan-results: ${{ steps.security.outputs.results }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          npm ci --production=false
+          npm run build:all
+
+      - name: Run comprehensive test suite
+        run: |
+          echo "🧪 Running comprehensive test suite..."
+          npm run test:unit
+          npm run test:integration
+          npm run test:e2e:headless
+          npm run test:security
+          npm run test:performance
+
+      - name: Chess engine validation
+        run: |
+          echo "♟️ Validating chess engine integration..."
+          npm run test:chess-engine
+          npm run validate:chess-positions
+          npm run benchmark:analysis-performance
+
+      - name: Security vulnerability scan
+        id: security
+        run: |
+          echo "🛡️ Running security scans..."
+
+          # Container security scan
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v $(pwd):/src aquasec/trivy:latest image chessmind/api:latest
+
+          # Dependency vulnerability scan
+          npm audit --audit-level moderate
+
+          # SAST security scan
+          npx semgrep --config=auto --json --output=security-results.json src/
+
+          echo "results=$(cat security-results.json | base64 -w 0)" >> $GITHUB_OUTPUT
+
+      - name: Code quality validation
+        run: |
+          echo "📊 Validating code quality..."
+          npm run lint
+          npm run type-check
+          npm run test:coverage -- --threshold=90
+
+      - name: Infrastructure validation
+        run: |
+          echo "🏗️ Validating infrastructure..."
+
+          # Terraform validation
+          cd infrastructure/terraform
+          terraform init
+          terraform validate
+          terraform plan -detailed-exitcode
+
+          # Kubernetes manifests validation
+          kubectl apply --dry-run=client -f infrastructure/k8s/
+
+      - name: Performance baseline validation
+        run: |
+          echo "⚡ Running performance validation..."
+
+          # Load test against staging
+          k6 run --env BASE_URL=${{ secrets.STAGING_URL }} \
+            packages/testing/src/performance/load-tests/chess-analysis-load.js
+
+          # Lighthouse CI for Core Web Vitals
+          npx lhci autorun
+
+      - name: Set validation status
+        id: validation
+        run: |
+          echo "✅ All validations passed"
+          echo "passed=true" >> $GITHUB_OUTPUT
+
+  # Build and push container images
+  build-and-push:
+    needs: pre-deployment-validation
+    if: needs.pre-deployment-validation.outputs.validation-passed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    strategy:
+      matrix:
+        service:
+          - api
+          - chess-engine
+          - ai-coach
+          - websocket-server
+          - worker-queue
+          - analytics-processor
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.ARTIFACT_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.service }}
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./apps/${{ matrix.service }}/Dockerfile
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: |
+            ${{ env.ARTIFACT_REGISTRY }}/${{ matrix.service }}:latest
+            ${{ env.ARTIFACT_REGISTRY }}/${{ matrix.service }}:${{ github.sha }}
+            ${{ env.ARTIFACT_REGISTRY }}/${{ matrix.service }}:v${{ github.run_number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.title=ChessMind AI ${{ matrix.service }}
+            org.opencontainers.image.description=Enterprise chess training platform - ${{ matrix.service }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ github.event.head_commit.timestamp }}
+
+      - name: Sign container image
+        run: |
+          # Sign with cosign for supply chain security
+          cosign sign --yes ${{ env.ARTIFACT_REGISTRY }}/${{ matrix.service }}:${{ github.sha }}
+
+      - name: Generate SBOM
+        run: |
+          # Generate Software Bill of Materials
+          syft ${{ env.ARTIFACT_REGISTRY }}/${{ matrix.service }}:${{ github.sha }} \
+            -o spdx-json > sbom-${{ matrix.service }}.json
+
+      - name: Scan container for vulnerabilities
+        run: |
+          # Final security scan of built image
+          grype ${{ env.ARTIFACT_REGISTRY }}/${{ matrix.service }}:${{ github.sha }} \
+            --fail-on high
+
+  # Database migration and schema updates
+  database-migration:
+    needs: [pre-deployment-validation, build-and-push]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Run database migrations
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: |
+          echo "🗄️ Running database migrations..."
+
+          # Backup database before migration
+          pg_dump $DATABASE_URL > backup-pre-migration-$(date +%Y%m%d-%H%M%S).sql
+
+          # Upload backup to S3
+          aws s3 cp backup-pre-migration-*.sql s3://chessmind-db-backups/migrations/
+
+          # Run migrations
+          npm run db:migrate:production
+
+          # Verify migration success
+          npm run db:verify:production
+
+      - name: Update chess opening database
+        run: |
+          echo "♟️ Updating chess opening database..."
+
+          # Import latest opening book data
+          npm run chess:update-opening-book
+
+          # Rebuild opening indexes
+          npm run chess:rebuild-indexes
+
+          # Verify opening book integrity
+          npm run chess:verify-opening-book
+
+  # Gradual deployment with health checks
+  deploy-production:
+    needs: [pre-deployment-validation, build-and-push, database-migration]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    strategy:
+      matrix:
+        region: [us-east-1, us-west-2, eu-west-1]
+
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ matrix.region }}
+
+      - name: Deploy to ECS - ${{ matrix.region }}
+        run: |
+          echo "🚀 Deploying to ${{ matrix.region }}..."
+
+          # Update ECS service with new image
+          aws ecs update-service \
+            --cluster chessmind-production-${{ matrix.region }} \
+            --service chessmind-api \
+            --task-definition chessmind-api:${{ github.run_number }} \
+            --force-new-deployment
+
+          # Wait for deployment to complete
+          aws ecs wait services-stable \
+            --cluster chessmind-production-${{ matrix.region }} \
+            --services chessmind-api
+
+      - name: Deploy chess engines - ${{ matrix.region }}
+        run: |
+          echo "♟️ Deploying chess engines to ${{ matrix.region }}..."
+
+          # Rolling update of chess engine cluster
+          aws ecs update-service \
+            --cluster chessmind-production-${{ matrix.region }} \
+            --service chess-engine \
+            --desired-count 5 \
+            --task-definition chess-engine:${{ github.run_number }}
+
+          # Verify chess engine health
+          for i in {1..10}; do
+            if curl -f https://chess-engine-${{ matrix.region }}.chessmind.ai/health; then
+              echo "✅ Chess engine healthy in ${{ matrix.region }}"
+              break
+            fi
+            sleep 30
+          done
+
+      - name: Update Vercel deployment
+        if: matrix.region == 'us-east-1'
+        run: |
+          echo "🌐 Updating Vercel deployment..."
+
+          # Deploy to Vercel with new backend URLs
+          vercel --token ${{ secrets.VERCEL_TOKEN }} \
+            --prod \
+            --env DATABASE_URL=${{ secrets.PRODUCTION_DATABASE_URL }} \
+            --env CHESS_ENGINE_URL=https://chess-engine-${{ matrix.region }}.chessmind.ai
+
+      - name: Health check validation
+        run: |
+          echo "🔍 Running health checks for ${{ matrix.region }}..."
+
+          # Comprehensive health check
+          ./scripts/health-check.sh \
+            --region ${{ matrix.region }} \
+            --timeout 300 \
+            --retry 5
+
+          # Chess-specific functionality check
+          ./scripts/chess-functionality-check.sh \
+            --region ${{ matrix.region }} \
+            --validate-analysis \
+            --validate-games \
+            --validate-ai-coach
+
+  # Canary deployment with gradual traffic shift
+  canary-deployment:
+    needs: deploy-production
+    if: github.event.inputs.deployment_type == 'canary'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Start canary deployment
+        run: |
+          echo "🐤 Starting canary deployment..."
+
+          # Route 5% of traffic to new version
+          aws elbv2 modify-target-group \
+            --target-group-arn ${{ secrets.CANARY_TARGET_GROUP_ARN }} \
+            --health-check-path /api/health/canary
+
+          # Update load balancer weights
+          aws elbv2 modify-listener \
+            --listener-arn ${{ secrets.PRODUCTION_LISTENER_ARN }} \
+            --default-actions Type=forward,ForwardConfig='{
+              "TargetGroups": [
+                {"TargetGroupArn": "${{ secrets.PRODUCTION_TARGET_GROUP_ARN }}", "Weight": 95},
+                {"TargetGroupArn": "${{ secrets.CANARY_TARGET_GROUP_ARN }}", "Weight": 5}
+              ]
+            }'
+
+      - name: Monitor canary metrics
+        run: |
+          echo "📊 Monitoring canary metrics..."
+
+          # Monitor for 30 minutes
+          for i in {1..30}; do
+            # Check error rates
+            ERROR_RATE=$(aws cloudwatch get-metric-statistics \
+              --namespace AWS/ApplicationELB \
+              --metric-name HTTPCode_Target_5XX_Count \
+              --start-time $(date -u -d '5 minutes ago' +%Y-%m-%dT%H:%M:%S) \
+              --end-time $(date -u +%Y-%m-%dT%H:%M:%S) \
+              --period 300 \
+              --statistics Sum \
+              --query 'Datapoints[0].Sum' \
+              --output text)
+
+            if [ "$ERROR_RATE" -gt 10 ]; then
+              echo "❌ High error rate detected: $ERROR_RATE"
+              echo "CANARY_FAILED=true" >> $GITHUB_ENV
+              break
+            fi
+
+            # Check response times
+            RESPONSE_TIME=$(aws cloudwatch get-metric-statistics \
+              --namespace AWS/ApplicationELB \
+              --metric-name TargetResponseTime \
+              --start-time $(date -u -d '5 minutes ago' +%Y-%m-%dT%H:%M:%S) \
+              --end-time $(date -u +%Y-%m-%dT%H:%M:%S) \
+              --period 300 \
+              --statistics Average \
+              --query 'Datapoints[0].Average' \
+              --output text)
+
+            if (( $(echo "$RESPONSE_TIME > 2.0" | bc -l) )); then
+              echo "❌ High response time detected: ${RESPONSE_TIME}s"
+              echo "CANARY_FAILED=true" >> $GITHUB_ENV
+              break
+            fi
+
+            echo "✅ Canary metrics healthy (minute $i/30)"
+            sleep 60
+          done
+
+      - name: Promote or rollback canary
+        run: |
+          if [ "$CANARY_FAILED" == "true" ]; then
+            echo "❌ Canary failed - rolling back..."
+
+            # Route all traffic back to stable version
+            aws elbv2 modify-listener \
+              --listener-arn ${{ secrets.PRODUCTION_LISTENER_ARN }} \
+              --default-actions Type=forward,TargetGroupArn=${{ secrets.PRODUCTION_TARGET_GROUP_ARN }}
+
+            exit 1
+          else
+            echo "✅ Canary successful - promoting to full deployment..."
+
+            # Gradually increase canary traffic: 5% -> 25% -> 50% -> 100%
+            for weight in 25 50 100; do
+              echo "Shifting ${weight}% traffic to new version..."
+
+              aws elbv2 modify-listener \
+                --listener-arn ${{ secrets.PRODUCTION_LISTENER_ARN }} \
+                --default-actions Type=forward,ForwardConfig='{
+                  "TargetGroups": [
+                    {"TargetGroupArn": "${{ secrets.PRODUCTION_TARGET_GROUP_ARN }}", "Weight": '$((100-weight))'},
+                    {"TargetGroupArn": "${{ secrets.CANARY_TARGET_GROUP_ARN }}", "Weight": '$weight'}
+                  ]
+                }'
+
+              # Monitor for 10 minutes at each stage
+              sleep 600
+
+              # Check metrics again
+              ./scripts/canary-health-check.sh --weight $weight
+            done
+          fi
+
+  # Post-deployment verification and monitoring
+  post-deployment-verification:
+    needs: [deploy-production]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Comprehensive system verification
+        run: |
+          echo "🔍 Running post-deployment verification..."
+
+          # Wait for all services to be fully deployed
+          sleep 300
+
+          # Verify all critical endpoints
+          ./scripts/verify-endpoints.sh \
+            --environment production \
+            --comprehensive \
+            --timeout 60
+
+      - name: Chess platform functionality test
+        run: |
+          echo "♟️ Testing chess platform functionality..."
+
+          # Test game creation and analysis
+          ./scripts/test-chess-functionality.sh \
+            --create-game \
+            --analyze-position \
+            --test-ai-coach \
+            --solve-puzzle
+
+      - name: Performance validation
+        run: |
+          echo "⚡ Validating performance..."
+
+          # Run quick load test to verify performance
+          k6 run --duration 5m --vus 100 \
+            packages/testing/src/performance/load-tests/production-verification.js
+
+      - name: Monitor initial metrics
+        run: |
+          echo "📊 Monitoring initial production metrics..."
+
+          # Monitor key metrics for 15 minutes
+          for i in {1..15}; do
+            # Check application health
+            HEALTH_STATUS=$(curl -s https://api.chessmind.ai/health | jq -r '.status')
+
+            # Check database performance
+            DB_LATENCY=$(curl -s https://api.chessmind.ai/health/db | jq -r '.latency')
+
+            # Check chess engine availability
+            ENGINE_STATUS=$(curl -s https://chess-engine.chessmind.ai/health | jq -r '.status')
+
+            echo "Health: $HEALTH_STATUS, DB Latency: ${DB_LATENCY}ms, Engine: $ENGINE_STATUS"
+
+            sleep 60
+          done
+
+      - name: Send deployment notification
+        run: |
+          echo "📢 Sending deployment notifications..."
+
+          # Slack notification
+          curl -X POST -H 'Content-type: application/json' \
+            --data '{
+              "text": "🚀 ChessMind AI Production Deployment Completed",
+              "attachments": [{
+                "color": "good",
+                "fields": [
+                  {"title": "Version", "value": "${{ github.sha }}", "short": true},
+                  {"title": "Deployment ID", "value": "${{ env.DEPLOYMENT_ID }}", "short": true},
+                  {"title": "Status", "value": "✅ Successful", "short": true},
+                  {"title": "Environment", "value": "Production", "short": true}
+                ]
+              }]
+            }' \
+            ${{ secrets.SLACK_WEBHOOK_URL }}
+
+          # Email notification to stakeholders
+          aws ses send-email \
+            --source "deployments@chessmind.ai" \
+            --destination ToAddresses=engineering@chessmind.ai,leadership@chessmind.ai \
+            --message Subject="Production Deployment Complete - ChessMind AI",Body="Text={Data='ChessMind AI has been successfully deployed to production. Deployment ID: ${{ env.DEPLOYMENT_ID }}'}"
+
+  # Emergency rollback capability
+  emergency-rollback:
+    if: github.event.inputs.deployment_type == 'emergency-rollback'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Execute emergency rollback
+        run: |
+          echo "🚨 Executing emergency rollback..."
+
+          # Get last stable deployment
+          LAST_STABLE=$(aws ecs describe-services \
+            --cluster chessmind-production \
+            --services chessmind-api \
+            --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition' \
+            --output text)
+
+          # Rollback to last stable version
+          aws ecs update-service \
+            --cluster chessmind-production \
+            --service chessmind-api \
+            --task-definition $LAST_STABLE \
+            --force-new-deployment
+
+          # Verify rollback success
+          aws ecs wait services-stable \
+            --cluster chessmind-production \
+            --services chessmind-api
+
+      - name: Verify rollback health
+        run: |
+          echo "🔍 Verifying rollback health..."
+
+          # Wait for rollback to propagate
+          sleep 180
+
+          # Health check
+          for i in {1..10}; do
+            if curl -f https://api.chessmind.ai/health; then
+              echo "✅ Rollback successful - system healthy"
+              break
+            fi
+            sleep 30
+          done
+
+      - name: Notify rollback completion
+        run: |
+          echo "📢 Notifying rollback completion..."
+
+          curl -X POST -H 'Content-type: application/json' \
+            --data '{
+              "text": "🚨 ChessMind AI Emergency Rollback Completed",
+              "attachments": [{
+                "color": "warning",
+                "fields": [
+                  {"title": "Rollback ID", "value": "${{ env.DEPLOYMENT_ID }}", "short": true},
+                  {"title": "Status", "value": "✅ System Restored", "short": true},
+                  {"title": "Action Required", "value": "Investigate root cause", "short": false}
+                ]
+              }]
+            }' \
+            ${{ secrets.SLACK_WEBHOOK_URL }}
+
+# Cleanup and artifact management
+  cleanup:
+    needs: [post-deployment-verification]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clean up old container images
+        run: |
+          echo "🧹 Cleaning up old container images..."
+
+          # Keep last 10 versions of each service
+          for service in api chess-engine ai-coach websocket-server worker-queue analytics-processor; do
+            gh api \
+              --method GET \
+              -H "Accept: application/vnd.github+json" \
+              "/orgs/chessmind-ai/packages/container/$service/versions" \
+              --jq '.[10:] | .[].id' | \
+            while read version_id; do
+              gh api \
+                --method DELETE \
+                -H "Accept: application/vnd.github+json" \
+                "/orgs/chessmind-ai/packages/container/$service/versions/$version_id"
+            done
+          done
+
+      - name: Archive deployment artifacts
+        run: |
+          echo "📦 Archiving deployment artifacts..."
+
+          # Create deployment archive
+          tar -czf deployment-${{ env.DEPLOYMENT_ID }}.tar.gz \
+            infrastructure/ \
+            scripts/ \
+            *.log
+
+          # Upload to S3 for audit trail
+          aws s3 cp deployment-${{ env.DEPLOYMENT_ID }}.tar.gz \
+            s3://chessmind-deployment-artifacts/
+
+      - name: Update deployment registry
+        run: |
+          echo "📝 Updating deployment registry..."
+
+          # Record deployment in registry
+          curl -X POST https://api.chessmind.ai/internal/deployments \
+            -H "Authorization: Bearer ${{ secrets.INTERNAL_API_TOKEN }}" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "deployment_id": "${{ env.DEPLOYMENT_ID }}",
+              "version": "${{ github.sha }}",
+              "environment": "production",
+              "status": "completed",
+              "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
+              "services": ["api", "chess-engine", "ai-coach", "websocket-server", "worker-queue", "analytics-processor"]
+            }'

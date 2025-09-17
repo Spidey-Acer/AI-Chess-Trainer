@@ -1,0 +1,398 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "ChessMind AI - Production Overview",
+    "tags": ["chessmind", "production", "overview"],
+    "style": "dark",
+    "timezone": "UTC",
+    "refresh": "30s",
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    },
+    "templating": {
+      "list": [
+        {
+          "name": "environment",
+          "type": "constant",
+          "current": {
+            "value": "production",
+            "text": "production"
+          }
+        },
+        {
+          "name": "region",
+          "type": "query",
+          "query": "label_values(up{job=~\"chessmind-.*\"}, region)",
+          "refresh": 1,
+          "multi": true,
+          "includeAll": true
+        }
+      ]
+    },
+    "panels": [
+      {
+        "id": 1,
+        "title": "🏆 ChessMind AI Health Overview",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "up{job=~\"chessmind-.*\"}",
+            "legendFormat": "{{job}} - {{region}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "red", "value": 0},
+                {"color": "green", "value": 1}
+              ]
+            },
+            "mappings": [
+              {"type": "value", "value": "0", "text": "DOWN"},
+              {"type": "value", "value": "1", "text": "UP"}
+            ]
+          }
+        },
+        "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0}
+      },
+      {
+        "id": 2,
+        "title": "♟️ Active Chess Games",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "chessmind_active_games_total",
+            "legendFormat": "Active Games"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "short"
+          }
+        },
+        "gridPos": {"h": 8, "w": 6, "x": 0, "y": 8}
+      },
+      {
+        "id": 3,
+        "title": "👥 Concurrent Users",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "chessmind_concurrent_users",
+            "legendFormat": "Users Online"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "short"
+          }
+        },
+        "gridPos": {"h": 8, "w": 6, "x": 6, "y": 8}
+      },
+      {
+        "id": 4,
+        "title": "⚡ Chess Analysis Queue",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "chessmind_analysis_queue_size",
+            "legendFormat": "Pending Analysis"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {
+              "mode": "thresholds"
+            },
+            "thresholds": {
+              "steps": [
+                {"color": "green", "value": 0},
+                {"color": "yellow", "value": 100},
+                {"color": "red", "value": 500}
+              ]
+            },
+            "unit": "short"
+          }
+        },
+        "gridPos": {"h": 8, "w": 6, "x": 12, "y": 8}
+      },
+      {
+        "id": 5,
+        "title": "💰 Revenue Today",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "increase(chessmind_revenue_total[24h])",
+            "legendFormat": "Revenue USD"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "currencyUSD"
+          }
+        },
+        "gridPos": {"h": 8, "w": 6, "x": 18, "y": 8}
+      },
+      {
+        "id": 6,
+        "title": "🔍 Chess Engine Performance",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "rate(chessmind_chess_engine_analysis_duration_seconds_sum[5m]) / rate(chessmind_chess_engine_analysis_duration_seconds_count[5m])",
+            "legendFormat": "Avg Analysis Time - {{region}}"
+          },
+          {
+            "expr": "histogram_quantile(0.95, rate(chessmind_chess_engine_analysis_duration_seconds_bucket[5m]))",
+            "legendFormat": "P95 Analysis Time - {{region}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "s"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16}
+      },
+      {
+        "id": 7,
+        "title": "📊 API Response Times",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.50, rate(http_request_duration_seconds_bucket{job=\"chessmind-api\"}[5m]))",
+            "legendFormat": "P50 - {{method}} {{route}}"
+          },
+          {
+            "expr": "histogram_quantile(0.95, rate(http_request_duration_seconds_bucket{job=\"chessmind-api\"}[5m]))",
+            "legendFormat": "P95 - {{method}} {{route}}"
+          },
+          {
+            "expr": "histogram_quantile(0.99, rate(http_request_duration_seconds_bucket{job=\"chessmind-api\"}[5m]))",
+            "legendFormat": "P99 - {{method}} {{route}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "s"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16}
+      },
+      {
+        "id": 8,
+        "title": "🔥 Error Rates",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "rate(http_requests_total{job=\"chessmind-api\",status=~\"5..\"}[5m]) / rate(http_requests_total{job=\"chessmind-api\"}[5m]) * 100",
+            "legendFormat": "5xx Errors - {{method}} {{route}}"
+          },
+          {
+            "expr": "rate(http_requests_total{job=\"chessmind-api\",status=~\"4..\"}[5m]) / rate(http_requests_total{job=\"chessmind-api\"}[5m]) * 100",
+            "legendFormat": "4xx Errors - {{method}} {{route}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "percent"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24}
+      },
+      {
+        "id": 9,
+        "title": "💾 Database Performance",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "rate(pg_stat_database_tup_fetched{datname=\"chessmind_ai\"}[5m])",
+            "legendFormat": "Rows Fetched/sec - {{instance}}"
+          },
+          {
+            "expr": "rate(pg_stat_database_tup_inserted{datname=\"chessmind_ai\"}[5m])",
+            "legendFormat": "Rows Inserted/sec - {{instance}}"
+          },
+          {
+            "expr": "rate(pg_stat_database_tup_updated{datname=\"chessmind_ai\"}[5m])",
+            "legendFormat": "Rows Updated/sec - {{instance}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "rps"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24}
+      },
+      {
+        "id": 10,
+        "title": "🎯 User Engagement Metrics",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "chessmind_user_signups_total",
+            "legendFormat": "New Signups"
+          },
+          {
+            "expr": "chessmind_premium_subscriptions_total",
+            "legendFormat": "Premium Subscriptions"
+          },
+          {
+            "expr": "chessmind_puzzle_completions_total",
+            "legendFormat": "Puzzles Completed"
+          },
+          {
+            "expr": "chessmind_ai_coach_interactions_total",
+            "legendFormat": "AI Coach Interactions"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "short"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 32}
+      },
+      {
+        "id": 11,
+        "title": "🌍 Geographic Distribution",
+        "type": "piechart",
+        "targets": [
+          {
+            "expr": "sum by (country) (chessmind_users_by_country)",
+            "legendFormat": "{{country}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "short"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32}
+      },
+      {
+        "id": 12,
+        "title": "🔧 System Resources",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
+            "legendFormat": "CPU Usage - {{instance}}"
+          },
+          {
+            "expr": "(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100",
+            "legendFormat": "Memory Usage - {{instance}}"
+          },
+          {
+            "expr": "100 - ((node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"}) * 100)",
+            "legendFormat": "Disk Usage - {{instance}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "percent",
+            "max": 100,
+            "min": 0
+          }
+        },
+        "gridPos": {"h": 8, "w": 24, "x": 0, "y": 40}
+      },
+      {
+        "id": 13,
+        "title": "📈 Chess Rating Distribution",
+        "type": "histogram",
+        "targets": [
+          {
+            "expr": "chessmind_user_rating_distribution_bucket",
+            "legendFormat": "{{le}}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"},
+            "unit": "short"
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 48}
+      },
+      {
+        "id": 14,
+        "title": "🎲 Popular Opening Moves",
+        "type": "table",
+        "targets": [
+          {
+            "expr": "topk(10, chessmind_opening_move_frequency)",
+            "legendFormat": "",
+            "format": "table"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "color": {"mode": "palette-classic"}
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 48}
+      },
+      {
+        "id": 15,
+        "title": "🚨 Alert Summary",
+        "type": "alertlist",
+        "targets": [],
+        "options": {
+          "showOptions": "current",
+          "maxItems": 20,
+          "sortOrder": 1,
+          "dashboardAlerts": false,
+          "alertInstanceLabelFilter": "",
+          "tags": ["chessmind"]
+        },
+        "gridPos": {"h": 8, "w": 24, "x": 0, "y": 56}
+      }
+    ],
+    "annotations": {
+      "list": [
+        {
+          "name": "Deployments",
+          "datasource": "prometheus",
+          "enable": true,
+          "expr": "chessmind_deployment_timestamp",
+          "iconColor": "rgba(0, 211, 255, 1)",
+          "titleFormat": "Deployment: {{version}}"
+        },
+        {
+          "name": "Incidents",
+          "datasource": "prometheus",
+          "enable": true,
+          "expr": "chessmind_incident_timestamp",
+          "iconColor": "rgba(255, 96, 96, 1)",
+          "titleFormat": "Incident: {{severity}}"
+        }
+      ]
+    }
+  },
+  "overwrite": true,
+  "inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "value": "prometheus"
+    }
+  ]
+}
