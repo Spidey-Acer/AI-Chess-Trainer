@@ -1,0 +1,380 @@
+{
+  "name": "ChessMind AI Quality Assurance Configuration",
+  "version": "1.0.0",
+  "environment": "production",
+
+  "testing": {
+    "pyramid": {
+      "unit": {
+        "percentage": 70,
+        "framework": "vitest",
+        "coverage": {
+          "threshold": {
+            "lines": 90,
+            "functions": 90,
+            "branches": 85,
+            "statements": 90
+          },
+          "exclude": [
+            "**/*.config.*",
+            "**/*.d.ts",
+            "**/types/**",
+            "**/mocks/**"
+          ]
+        }
+      },
+      "integration": {
+        "percentage": 15,
+        "framework": "supertest",
+        "coverage": {
+          "threshold": {
+            "lines": 80,
+            "functions": 80,
+            "branches": 75,
+            "statements": 80
+          }
+        }
+      },
+      "contract": {
+        "percentage": 10,
+        "framework": "pact",
+        "providers": [
+          "chess-engine-api",
+          "payment-service",
+          "notification-service",
+          "analytics-service"
+        ]
+      },
+      "e2e": {
+        "percentage": 5,
+        "framework": "playwright",
+        "browsers": ["chromium", "firefox", "webkit"],
+        "viewports": ["desktop", "tablet", "mobile"],
+        "accessibility": true
+      }
+    },
+
+    "timeouts": {
+      "unit": 10000,
+      "integration": 30000,
+      "contract": 20000,
+      "e2e": 60000,
+      "performance": 300000
+    },
+
+    "retries": {
+      "unit": 0,
+      "integration": 2,
+      "contract": 1,
+      "e2e": 3,
+      "performance": 1
+    },
+
+    "parallel": {
+      "unit": true,
+      "integration": false,
+      "contract": false,
+      "e2e": true,
+      "performance": false
+    }
+  },
+
+  "chess": {
+    "engine": {
+      "binary": "/usr/local/bin/stockfish",
+      "depth": 15,
+      "time": 5000,
+      "threads": 4,
+      "hash": 256,
+      "accuracy_threshold": 95.0
+    },
+
+    "positions": {
+      "test_suites": [
+        "tactical_puzzles",
+        "endgame_studies",
+        "opening_positions",
+        "middlegame_complexes"
+      ],
+      "validation": {
+        "fen_syntax": true,
+        "legal_moves": true,
+        "piece_placement": true,
+        "castling_rights": true
+      }
+    },
+
+    "ai_coach": {
+      "languages": ["en", "es", "fr", "de", "ru", "zh"],
+      "quality_metrics": {
+        "relevance_threshold": 0.8,
+        "educational_value_threshold": 0.7,
+        "clarity_score_threshold": 0.75
+      },
+      "response_time_threshold": 3000
+    },
+
+    "puzzles": {
+      "rating_accuracy_threshold": 92.0,
+      "difficulty_levels": ["easy", "medium", "hard", "expert"],
+      "themes": [
+        "checkmate",
+        "tactics",
+        "endgame",
+        "opening",
+        "middlegame",
+        "positional"
+      ]
+    }
+  },
+
+  "performance": {
+    "load_testing": {
+      "scenarios": {
+        "normal_load": {
+          "virtual_users": 50,
+          "duration": "10m",
+          "ramp_up": "2m"
+        },
+        "stress_load": {
+          "virtual_users": 200,
+          "duration": "15m",
+          "ramp_up": "5m"
+        },
+        "spike_load": {
+          "virtual_users": 500,
+          "duration": "5m",
+          "ramp_up": "30s"
+        }
+      },
+
+      "thresholds": {
+        "response_time": {
+          "p90": 1000,
+          "p95": 2000,
+          "p99": 5000
+        },
+        "error_rate": 1.0,
+        "throughput": 100,
+        "chess_analysis": {
+          "p90": 1500,
+          "p95": 3000
+        }
+      }
+    },
+
+    "monitoring": {
+      "metrics": [
+        "response_time",
+        "throughput",
+        "error_rate",
+        "cpu_usage",
+        "memory_usage",
+        "database_connections",
+        "chess_engine_performance"
+      ],
+
+      "alerts": {
+        "response_time_p95": 3000,
+        "error_rate": 5.0,
+        "cpu_usage": 80.0,
+        "memory_usage": 85.0
+      }
+    }
+  },
+
+  "security": {
+    "vulnerability_scanning": {
+      "npm_audit": true,
+      "snyk": true,
+      "owasp_zap": true
+    },
+
+    "chess_specific": {
+      "engine_validation": true,
+      "move_validation": true,
+      "position_sanitization": true,
+      "pgn_parsing_safety": true
+    },
+
+    "api_security": {
+      "authentication": true,
+      "authorization": true,
+      "rate_limiting": true,
+      "input_validation": true,
+      "sql_injection": true,
+      "xss_protection": true
+    }
+  },
+
+  "reporting": {
+    "formats": ["html", "json", "junit", "markdown"],
+    "output_directory": "test-reports",
+
+    "sections": {
+      "executive_summary": true,
+      "test_results": true,
+      "coverage_analysis": true,
+      "performance_metrics": true,
+      "chess_quality_metrics": true,
+      "security_findings": true,
+      "recommendations": true,
+      "historical_trends": true
+    },
+
+    "styling": {
+      "theme": "chess",
+      "colors": {
+        "primary": "#2c3e50",
+        "success": "#27ae60",
+        "warning": "#f39c12",
+        "danger": "#e74c3c",
+        "info": "#3498db"
+      }
+    },
+
+    "notifications": {
+      "slack": {
+        "enabled": true,
+        "webhook_url": "${SLACK_WEBHOOK_URL}",
+        "channels": ["#qa-alerts", "#development"],
+        "on_failure": true,
+        "on_success": false,
+        "daily_summary": true
+      },
+
+      "email": {
+        "enabled": true,
+        "recipients": [
+          "qa@chessmind.ai",
+          "development@chessmind.ai"
+        ],
+        "on_failure": true,
+        "weekly_report": true
+      }
+    }
+  },
+
+  "environments": {
+    "development": {
+      "database_url": "postgresql://dev:dev@localhost:5432/chessmind_dev",
+      "redis_url": "redis://localhost:6379/0",
+      "api_base_url": "http://localhost:3000",
+      "chess_engine_path": "/usr/local/bin/stockfish"
+    },
+
+    "staging": {
+      "database_url": "${STAGING_DB_URL}",
+      "redis_url": "${STAGING_REDIS_URL}",
+      "api_base_url": "https://staging-api.chessmind.ai",
+      "chess_engine_path": "/opt/stockfish/bin/stockfish"
+    },
+
+    "production": {
+      "database_url": "${PRODUCTION_DB_URL}",
+      "redis_url": "${PRODUCTION_REDIS_URL}",
+      "api_base_url": "https://api.chessmind.ai",
+      "chess_engine_path": "/opt/stockfish/bin/stockfish"
+    }
+  },
+
+  "ci_cd": {
+    "pipeline": {
+      "trigger_on": ["push", "pull_request", "schedule"],
+      "quality_gates": {
+        "unit_test_coverage": 90,
+        "integration_test_pass_rate": 95,
+        "performance_regression_threshold": 10,
+        "security_vulnerability_tolerance": "low"
+      },
+
+      "deployment_gates": {
+        "all_tests_pass": true,
+        "coverage_threshold_met": true,
+        "performance_acceptable": true,
+        "security_scan_clean": true,
+        "chess_accuracy_validated": true
+      }
+    },
+
+    "automation": {
+      "test_execution": {
+        "on_commit": ["unit", "integration"],
+        "on_pr": ["unit", "integration", "contract", "e2e"],
+        "nightly": ["full_suite", "performance", "security"],
+        "weekly": ["comprehensive", "accessibility", "compatibility"]
+      },
+
+      "reporting": {
+        "immediate": ["test_results", "coverage"],
+        "daily": ["summary", "trends"],
+        "weekly": ["comprehensive", "performance_baseline"],
+        "monthly": ["quality_metrics", "recommendations"]
+      }
+    }
+  },
+
+  "tools": {
+    "testing_frameworks": {
+      "unit": "vitest",
+      "integration": "supertest + vitest",
+      "contract": "pact",
+      "e2e": "playwright",
+      "performance": "k6"
+    },
+
+    "chess_libraries": {
+      "engine_interface": "chess.js",
+      "pgn_parser": "pgn-parser",
+      "fen_validator": "chess.js",
+      "move_generator": "chess.js"
+    },
+
+    "quality_tools": {
+      "linting": "eslint",
+      "formatting": "prettier",
+      "type_checking": "typescript",
+      "security": ["npm audit", "snyk", "owasp zap"],
+      "accessibility": "axe-core"
+    },
+
+    "monitoring": {
+      "metrics": "prometheus",
+      "logging": "winston",
+      "tracing": "jaeger",
+      "alerting": "grafana"
+    }
+  },
+
+  "quality_standards": {
+    "code_quality": {
+      "cyclomatic_complexity": 10,
+      "maintainability_index": 70,
+      "technical_debt_ratio": 5
+    },
+
+    "test_quality": {
+      "mutation_testing_score": 80,
+      "test_reliability": 99.5,
+      "test_execution_time": {
+        "unit": "< 5min",
+        "integration": "< 15min",
+        "e2e": "< 30min"
+      }
+    },
+
+    "chess_quality": {
+      "engine_accuracy": 99.5,
+      "position_validation": 100.0,
+      "move_validation": 100.0,
+      "game_state_integrity": 100.0
+    },
+
+    "performance_standards": {
+      "response_time_p95": 2000,
+      "throughput_min": 100,
+      "error_rate_max": 1.0,
+      "availability": 99.9
+    }
+  }
+}
